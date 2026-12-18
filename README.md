@@ -20,7 +20,7 @@ plugins:
     enabled: true
     options:
       engine: opal
-    order: 20
+    order: 60
 ```
 
 For advanced use cases, you can override in TypeScript:
@@ -34,6 +34,10 @@ ExternalPlugin.SyntaxHighlighting({
   keepBackground: false,
 });
 ```
+
+## Order
+
+The plugin runs at order 60 by default: after Obsidian Flavored Markdown, Bases and the table of contents, so they handle code blocks as plain text rather than every highlighted token, and before the description, which leaves out inline code's `{:lang}` only once this plugin has read it. Its output doesn't depend on the order: titles and highlights come from the block's meta either way.
 
 ## Configuration
 
