@@ -2,6 +2,8 @@ import rehypePrettyCode from "rehype-pretty-code";
 import type { Options as CodeOptions, Theme as CodeTheme } from "rehype-pretty-code";
 import type { QuartzTransformerPlugin, JSResource, CSSResource } from "@quartz-community/types";
 import { tokenClassifierTransformer } from "./token-classifier";
+import { OPAL_OPTIONS, OPAL_THEME, opalHighlighter, type OpalOptions } from "./opal";
+import opalStyle from "./opal-styles";
 // @ts-expect-error - inline script import handled by Quartz bundler
 import clipboardScript from "./scripts/clipboard.inline";
 import clipboardStyle from "./styles/clipboard.scss";
@@ -12,6 +14,13 @@ interface Theme extends Record<string, CodeTheme> {
 }
 
 export interface SyntaxHighlightingOptions {
+  /**
+   * `"opal"`: Obsidian's tokens and colours (`@quartz-community/opal`: Prism's tokens, coloured
+   * with Obsidian's `--code-*` variables, so Obsidian themes apply). `"shiki"`: Shiki, with
+   * `theme` and `keepBackground`.
+   */
+  engine?: "opal" | "shiki";
+  /** Shiki only: the themes for light and dark mode. */
   theme?: Theme;
   keepBackground?: boolean;
   clipboard?: boolean;
@@ -19,6 +28,7 @@ export interface SyntaxHighlightingOptions {
 }
 
 const defaultOptions: SyntaxHighlightingOptions = {
+  engine: "opal",
   theme: {
     light: "github-light",
     dark: "github-dark",
@@ -32,12 +42,28 @@ export const SyntaxHighlighting: QuartzTransformerPlugin<Partial<SyntaxHighlight
   userOpts,
 ) => {
   const opts = { ...defaultOptions, ...userOpts };
-  const { clipboard, tokenClassification, ...codeOpts } = opts;
+  const { clipboard, tokenClassification, engine, ...codeOpts } = opts;
+  const opal = engine !== "shiki";
 
-  const rehypeOpts: CodeOptions = { ...(codeOpts as CodeOptions) };
-
-  if (tokenClassification) {
-    rehypeOpts.transformers = [...(rehypeOpts.transformers ?? []), tokenClassifierTransformer()];
+  let rehypeOpts: CodeOptions;
+  if (opal) {
+    // rehype-pretty-code builds the figure, titles, line numbers and highlights; Opal highlights.
+    // One theme name (no space), so Quartz's Shiki colour rules (`code[data-theme*=" "]`) don't
+    // apply; Opal's stylesheet colours the tokens.
+    // Opal's own options travel with each call (see OpalOptions)
+    const options: OpalOptions = { name: OPAL_OPTIONS, tokenTypes: tokenClassification ?? true };
+    rehypeOpts = {
+      theme: OPAL_THEME as unknown as CodeOptions["theme"],
+      keepBackground: false,
+      getHighlighter: (() =>
+        Promise.resolve(opalHighlighter())) as unknown as CodeOptions["getHighlighter"],
+      transformers: [options as unknown as NonNullable<CodeOptions["transformers"]>[number]],
+    };
+  } else {
+    rehypeOpts = { ...(codeOpts as CodeOptions) };
+    if (tokenClassification) {
+      rehypeOpts.transformers = [...(rehypeOpts.transformers ?? []), tokenClassifierTransformer()];
+    }
   }
 
   return {
@@ -48,6 +74,11 @@ export const SyntaxHighlighting: QuartzTransformerPlugin<Partial<SyntaxHighlight
     externalResources() {
       const js: JSResource[] = [];
       const css: CSSResource[] = [];
+
+      if (opal) {
+        // Obsidian's token colours (`--code-*`), in Quartz's base layer so themes' rules win
+        css.push({ content: `@layer quartz-base {\n${opalStyle}\n}`, inline: true });
+      }
 
       if (clipboard) {
         js.push({
