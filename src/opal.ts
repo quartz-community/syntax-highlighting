@@ -160,6 +160,9 @@ function prune(nodes: ElementContent[], copies: Set<Element>): ElementContent[] 
  */
 export function opalHighlighter() {
   return {
+    // rehype-pretty-code needn't collect the page's languages to load (patched, see
+    // scripts/rehype-pretty-code-patch.ts): Opal has them all
+    loadsNoLanguages: true,
     async loadLanguage(): Promise<void> {},
     getLoadedLanguages(): string[] {
       return [];

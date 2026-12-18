@@ -18,6 +18,10 @@
 //    rehype-pretty-code is such a property name; each becomes its camelCase form (the HTML is
 //    the same).
 //
+// 4. No language walk for Opal: before highlighting, rehype-pretty-code walks the whole page to
+//    collect the languages to load into Shiki. Opal loads none (its highlighter says so with
+//    `loadsNoLanguages`), so that walk is skipped for it; Shiki still gets it.
+//
 // Each replacement must apply exactly once: a rehype-pretty-code whose code no longer matches fails
 // the build instead of silently going slow.
 
@@ -25,6 +29,8 @@
 export const TREES_SYMBOL = "quartz.syntax-highlighting.trees";
 
 const PARSER = "var hastParser = unified().use(rehypeParse, { fragment: true });";
+const LANGUAGE_WALK =
+  'if (!highlighter) return;\n    visit(tree, "element", (element, _, parent) => {';
 const SHIKI_IMPORT = "import { getSingletonHighlighter } from 'shiki';";
 
 function replaceOnce(source: string, find: string, replacement: string): string {
@@ -58,6 +64,11 @@ export function patchRehypePrettyCode(source: string): string {
     SHIKI_IMPORT,
     `const getSingletonHighlighter = (...args) =>
   import("shiki").then((shiki) => shiki.getSingletonHighlighter(...args));`,
+  );
+  out = replaceOnce(
+    out,
+    LANGUAGE_WALK,
+    'if (!highlighter) return;\n    if (!highlighter.loadsNoLanguages) visit(tree, "element", (element, _, parent) => {',
   );
   // 3. "data-line-numbers" → "dataLineNumbers" (all of them, at least one)
   let renamed = 0;
