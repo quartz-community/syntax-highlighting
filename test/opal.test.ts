@@ -99,6 +99,13 @@ describe("SyntaxHighlighting with Opal (the default)", () => {
   });
 
   // (rehype-pretty-code ignores showLineNumbers after a /chars/ highlight, with Shiki too)
+  it("wraps plain text in spans only where characters are highlighted", async () => {
+    const plain = await render(block("js", "let x = 1;", "{1}"));
+    expect(plain).toContain('<span class="token keyword" data-token-type="keyword">let</span> x ');
+    const chars = await render(block("js", "let x = 1;", "/x/"));
+    expect(chars).toContain("<span> </span><mark data-highlighted-chars");
+  });
+
   it("keeps line numbers", async () => {
     const out = await render(block("js", "let x = 1;\nlet y = x;", "showLineNumbers{5}"));
     expect(out).toContain('data-line-numbers=""');
@@ -114,7 +121,7 @@ describe("SyntaxHighlighting with Opal (the default)", () => {
   it("leaves a language Obsidian doesn't highlight as plain text, in the same structure", async () => {
     const out = await render(block("nosuchlanguage", "some <text>"));
     expect(out).toContain("<figure data-rehype-pretty-code-figure");
-    expect(out).toContain('<span data-line=""><span>some &#x3C;text></span></span>');
+    expect(out).toContain('<span data-line="">some &#x3C;text></span>');
     expect(out).not.toContain("token");
   });
 

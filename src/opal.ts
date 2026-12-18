@@ -17,8 +17,12 @@ export interface OpalOptions {
 }
 export const OPAL_OPTIONS = "opal-options";
 
-/** Text directly in a line in a `<span>`, as Shiki gives every token: rehype-pretty-code looks
- * for highlighted characters only inside a line's elements. */
+/**
+ * Text directly in a line in a `<span>`, as Shiki gives every token: rehype-pretty-code looks for
+ * highlighted characters only inside a line's elements. Only for a block that highlights
+ * characters (see `HIGHLIGHTS_CHARS`): elsewhere the spans would only make the tree bigger (a
+ * quarter of its elements), for every later plugin and the HTML to walk.
+ */
 function wrapText(nodes: ElementContent[]): ElementContent[] {
   return nodes.map((n) =>
     n.type === "text" ? { type: "element", tagName: "span", properties: {}, children: [n] } : n,
@@ -26,24 +30,49 @@ function wrapText(nodes: ElementContent[]): ElementContent[] {
 }
 
 /**
+ * Whether a block's meta (without its title and caption, as rehype-pretty-code passes it) asks
+ * for highlighted characters: rehype-pretty-code's own pattern for them, `/chars/` or `"chars"`.
+ */
+const HIGHLIGHTS_CHARS = /(["/]).*?\1/;
+
+/** Bit flags of what a subtree's text holds. */
+const HAS_LF = 1;
+const HAS_CR = 2;
+function scan(node: ElementContent): number {
+  if (node.type === "text")
+    return (node.value.includes("\n") ? HAS_LF : 0) | (node.value.includes("\r") ? HAS_CR : 0);
+  if (node.type !== "element") return 0;
+  let flags = 0;
+  for (const child of node.children) flags |= scan(child);
+  return flags;
+}
+
+/**
  * Splits highlighted hast at its line breaks: one array of nodes per line. An element that spans
  * a break (a block comment, a multi-line string) is closed at the end of the line and opened
  * again, with the same properties, at the start of the next, so every line carries its own
- * tokens. Elements left empty by a split are dropped.
+ * tokens. Elements left empty by a split are dropped. An element without a break inside (most
+ * tokens) goes into its line as it is, not copied.
  */
 export function splitLines(nodes: readonly ElementContent[]): ElementContent[][] {
   const lines: ElementContent[][] = [];
   let line: ElementContent[] = [];
   let hasCr = false;
+  // the elements made for a split (the only ones a split can leave empty)
+  const copies = new Set<Element>();
   // the copies of the open elements on the current line, outermost first
   let open: Element[] = [];
   const into = (): ElementContent[] => (open.length ? open[open.length - 1]!.children : line);
-  const copy = (el: Element): Element => ({
-    type: "element",
-    tagName: el.tagName,
-    properties: { ...el.properties },
-    children: [],
-  });
+  const copy = (el: Element): Element => {
+    const c: Element = {
+      type: "element",
+      tagName: el.tagName,
+      properties: { ...el.properties },
+      children: [],
+    };
+    copies.add(c);
+    return c;
+  };
   const lineBreak = (path: readonly Element[]) => {
     lines.push(line);
     line = [];
@@ -57,12 +86,22 @@ export function splitLines(nodes: readonly ElementContent[]): ElementContent[][]
   const visit = (node: ElementContent, path: readonly Element[]) => {
     if (node.type === "text") {
       if (!hasCr && node.value.includes("\r")) hasCr = true;
+      if (!node.value.includes("\n")) {
+        into().push(node);
+        return;
+      }
       const parts = node.value.split("\n");
       parts.forEach((part, i) => {
         if (i > 0) lineBreak(path);
         if (part) into().push({ type: "text", value: part } satisfies Text);
       });
     } else if (node.type === "element") {
+      const flags = scan(node);
+      if (flags & HAS_CR) hasCr = true;
+      if (!(flags & HAS_LF)) {
+        into().push(node);
+        return;
+      }
       const c = copy(node);
       into().push(c);
       open.push(c);
@@ -80,7 +119,7 @@ export function splitLines(nodes: readonly ElementContent[]): ElementContent[][]
   for (let i = 0; i < lines.length - 1; i++) dropTrailingCr(lines[i]!);
   // any other CR reads as LF, as an HTML parser (and so the browser) reads it
   if (hasCr) for (const l of lines) crToLf(l);
-  return lines.map(prune);
+  return copies.size ? lines.map((l) => prune(l, copies)) : lines;
 }
 
 /** Every CR left in `nodes` as LF. */
@@ -100,14 +139,15 @@ function dropTrailingCr(nodes: ElementContent[]): void {
     if (!last.value) nodes.pop();
   } else if (last.type === "element") {
     dropTrailingCr(last.children);
+    if (!last.children.length) nodes.pop();
   }
 }
 
-/** `nodes` without the elements a split left empty. */
-function prune(nodes: ElementContent[]): ElementContent[] {
+/** `nodes` without the elements a split left empty (only `copies` can be). */
+function prune(nodes: ElementContent[], copies: Set<Element>): ElementContent[] {
   return nodes.flatMap((n): ElementContent[] => {
-    if (n.type !== "element") return [n];
-    n.children = prune(n.children);
+    if (n.type !== "element" || !copies.has(n)) return [n];
+    n.children = prune(n.children, copies);
     return n.children.length ? [n] : [];
   });
 }
@@ -130,7 +170,11 @@ export function opalHighlighter() {
     },
     codeToHtml(
       code: string,
-      { lang, transformers }: { lang: string; transformers?: unknown[] },
+      {
+        lang,
+        meta,
+        transformers,
+      }: { lang: string; meta?: { __raw?: string }; transformers?: unknown[] },
     ): string {
       const options = transformers?.find(
         (t): t is OpalOptions => (t as OpalOptions | undefined)?.name === OPAL_OPTIONS,
@@ -141,6 +185,7 @@ export function opalHighlighter() {
       const children: ElementContent[] = tokenize
         ? toHast(tokenize(code), language, { tokenTypes })
         : [{ type: "text", value: code }];
+      const wrap = HIGHLIGHTS_CHARS.test(meta?.__raw ?? "");
       const lines: ElementContent[] = [];
       splitLines(children).forEach((nodes, i) => {
         if (i > 0) lines.push({ type: "text", value: "\n" });
@@ -148,7 +193,7 @@ export function opalHighlighter() {
           type: "element",
           tagName: "span",
           properties: { className: ["line"] },
-          children: wrapText(nodes),
+          children: wrap ? wrapText(nodes) : nodes,
         });
       });
       const className = tokenize ? [`language-${language}`] : undefined;
