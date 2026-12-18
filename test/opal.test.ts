@@ -135,6 +135,11 @@ describe("SyntaxHighlighting with Opal (the default)", () => {
     expect(out).not.toContain("{:js}");
   });
 
+  it("passes rehype-pretty-code's other options through (defaultLang)", async () => {
+    const out = await render(block("", "const a = 1;"), { defaultLang: "ts" });
+    expect(out).toContain('<span class="token keyword" data-token-type="keyword">const</span>');
+  });
+
   it("can leave out data-token-type", async () => {
     const out = await render(block("ts", "const a = 1;"), { tokenClassification: false });
     expect(out).toContain('<span class="token keyword">const</span>');

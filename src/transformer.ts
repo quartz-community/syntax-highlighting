@@ -50,14 +50,24 @@ export const SyntaxHighlighting: QuartzTransformerPlugin<Partial<SyntaxHighlight
     // rehype-pretty-code builds the figure, titles, line numbers and highlights; Opal highlights.
     // One theme name (no space), so Quartz's Shiki colour rules (`code[data-theme*=" "]`) don't
     // apply; Opal's stylesheet colours the tokens.
-    // Opal's own options travel with each call (see OpalOptions)
+    // Opal's own options travel with each call (see OpalOptions). rehype-pretty-code's other
+    // options (defaultLang, grid, …) apply as with Shiki; theme and keepBackground are Shiki's.
     const options: OpalOptions = { name: OPAL_OPTIONS, tokenTypes: tokenClassification ?? true };
+    const {
+      theme: _theme,
+      keepBackground: _keepBackground,
+      ...prettyOpts
+    } = codeOpts as CodeOptions;
     rehypeOpts = {
+      ...prettyOpts,
       theme: OPAL_THEME as unknown as CodeOptions["theme"],
       keepBackground: false,
       getHighlighter: (() =>
         Promise.resolve(opalHighlighter())) as unknown as CodeOptions["getHighlighter"],
-      transformers: [options as unknown as NonNullable<CodeOptions["transformers"]>[number]],
+      transformers: [
+        ...(prettyOpts.transformers ?? []),
+        options as unknown as NonNullable<CodeOptions["transformers"]>[number],
+      ],
     };
   } else {
     rehypeOpts = { ...(codeOpts as CodeOptions) };
