@@ -26,6 +26,13 @@ describe("splitLines", () => {
     );
   });
 
+  it("breaks a CRLF line ending like LF, without its CR; reads a lone CR as LF", () => {
+    const lines = splitLines([span("comment", text("/* a\r\nb */")), text(" x\r\ny\r")]);
+    expect(html(lines)).toBe(
+      '<span class="token comment">/* a</span>|<span class="token comment">b */</span> x|y\n',
+    );
+  });
+
   it("drops tokens a break leaves empty, and keeps empty lines", () => {
     const lines = splitLines([span("string", text("x\n")), text("\ny")]);
     expect(html(lines)).toBe('<span class="token string">x</span>||y');

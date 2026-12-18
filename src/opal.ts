@@ -1,6 +1,6 @@
 import { toHast, tokenizerFor } from "@quartz-community/opal";
 import type { Element, ElementContent, Text } from "hast";
-import { toHtml } from "hast-util-to-html";
+import { handOver } from "./trees";
 
 /** The theme name rehype-pretty-code writes to `data-theme` for Opal's tokens (no Shiki theme). */
 export const OPAL_THEME = "opal";
@@ -34,6 +34,7 @@ function wrapText(nodes: ElementContent[]): ElementContent[] {
 export function splitLines(nodes: readonly ElementContent[]): ElementContent[][] {
   const lines: ElementContent[][] = [];
   let line: ElementContent[] = [];
+  let hasCr = false;
   // the copies of the open elements on the current line, outermost first
   let open: Element[] = [];
   const into = (): ElementContent[] => (open.length ? open[open.length - 1]!.children : line);
@@ -55,6 +56,7 @@ export function splitLines(nodes: readonly ElementContent[]): ElementContent[][]
   };
   const visit = (node: ElementContent, path: readonly Element[]) => {
     if (node.type === "text") {
+      if (!hasCr && node.value.includes("\r")) hasCr = true;
       const parts = node.value.split("\n");
       parts.forEach((part, i) => {
         if (i > 0) lineBreak(path);
@@ -73,7 +75,32 @@ export function splitLines(nodes: readonly ElementContent[]): ElementContent[][]
   };
   for (const node of nodes) visit(node, []);
   lines.push(line);
+  // a CRLF line ending (remark keeps it in code from a note saved on Windows) breaks the line
+  // like LF: its CR goes, as with Shiki, instead of ending every line with a stray line break
+  for (let i = 0; i < lines.length - 1; i++) dropTrailingCr(lines[i]!);
+  // any other CR reads as LF, as an HTML parser (and so the browser) reads it
+  if (hasCr) for (const l of lines) crToLf(l);
   return lines.map(prune);
+}
+
+/** Every CR left in `nodes` as LF. */
+function crToLf(nodes: ElementContent[]): void {
+  for (const n of nodes) {
+    if (n.type === "text") n.value = n.value.replaceAll("\r", "\n");
+    else if (n.type === "element") crToLf(n.children);
+  }
+}
+
+/** Removes a CR that ends `nodes` (the last text in them, however deeply nested). */
+function dropTrailingCr(nodes: ElementContent[]): void {
+  const last = nodes[nodes.length - 1];
+  if (!last) return;
+  if (last.type === "text") {
+    if (last.value.endsWith("\r")) last.value = last.value.slice(0, -1);
+    if (!last.value) nodes.pop();
+  } else if (last.type === "element") {
+    dropTrailingCr(last.children);
+  }
 }
 
 /** `nodes` without the elements a split left empty. */
@@ -125,12 +152,18 @@ export function opalHighlighter() {
         });
       });
       const className = tokenize ? [`language-${language}`] : undefined;
-      return toHtml({
-        type: "element",
-        tagName: "pre",
-        properties: { className },
+      // rehype-pretty-code parses this as a fragment: a root holding the <pre>
+      return handOver({
+        type: "root",
         children: [
-          { type: "element", tagName: "code", properties: { className }, children: lines },
+          {
+            type: "element",
+            tagName: "pre",
+            properties: { className },
+            children: [
+              { type: "element", tagName: "code", properties: { className }, children: lines },
+            ],
+          },
         ],
       });
     },

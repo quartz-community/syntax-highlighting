@@ -1,6 +1,7 @@
 import { defineConfig } from "tsup";
 import type { Plugin } from "esbuild";
 import path from "path";
+import { isRehypePrettyCode, patchRehypePrettyCode } from "./scripts/rehype-pretty-code-patch";
 
 const inlineScriptPlugin: Plugin = {
   name: "inline-script-loader",
@@ -12,6 +13,22 @@ const inlineScriptPlugin: Plugin = {
       const result = sass.compile(args.path);
       return { contents: result.css, loader: "text" };
     });
+
+    // rehype-pretty-code takes Opal's trees without HTML, and loads Shiki only when it highlights
+    // with it (scripts/rehype-pretty-code-patch.ts)
+    parentBuild.onLoad(
+      { filter: /[\\/]rehype-pretty-code[\\/]dist[\\/]index\.js$/ },
+      async (args) => {
+        if (!isRehypePrettyCode(args.path)) return undefined;
+        const fs = await import("fs");
+        const source = await fs.promises.readFile(args.path, "utf8");
+        return {
+          contents: patchRehypePrettyCode(source),
+          loader: "js",
+          resolveDir: path.dirname(args.path),
+        };
+      },
+    );
 
     // src/opal-styles.ts reads Opal's stylesheet at run time; the bundle gets its text instead
     parentBuild.onLoad({ filter: /[\\/]src[\\/]opal-styles\.ts$/ }, async (args) => {
