@@ -1,3 +1,15 @@
+## 2.1.0
+
+### Minor Changes
+
+- 0937b12: Runs at order 60 by default (was 20): after Obsidian Flavored Markdown, Bases and the table of contents, so they no longer walk every highlighted token of every code block (a code-heavy site builds with about 12% less CPU). The output is the same at any order before the description (70): a code block keeps its title and highlights when a plugin before this one re-parses the page, and the attributes rehype-pretty-code adds now have hast's camelCase names (`dataLanguage`), as other plugins expect.
+
+### Patch Changes
+
+- d76b68c: Smaller, faster code blocks with Opal: plain text between tokens is no longer wrapped in a `<span>` unless the block highlights characters (`/word/`), a quarter fewer elements for every later plugin and page to process. An empty token is kept, as in Obsidian.
+- eea6556: Shiki ships in chunks of its own, loaded only with `engine: shiki`: each of Quartz's build threads loads a 4 MB plugin instead of 14 MB (about 75 instead of 115 ms), and a build uses about 250 MB less memory.
+- f98d77e: Faster highlighting with Opal: rehype-pretty-code now takes Opal's trees directly instead of rendering them to HTML and parsing that again (996 typical code blocks: 805 → 401 ms on the first pass, 624 → 254 ms once warm), and Shiki is only loaded when `engine: shiki` is set. The output is unchanged.
+
 ## 2.0.0
 
 ### Major Changes
