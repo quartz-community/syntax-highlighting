@@ -1,3 +1,9 @@
+## 2.1.1
+
+### Patch Changes
+
+- 5200580: With Opal, rehype-pretty-code no longer walks every page to collect languages to load (Opal has them all): about 1% less CPU in a build.
+
 ## 2.1.0
 
 ### Minor Changes
