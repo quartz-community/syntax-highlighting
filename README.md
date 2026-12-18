@@ -1,6 +1,8 @@
 # @quartz-community/syntax-highlighting
 
-Adds syntax highlighting to code blocks using [rehype-pretty-code](https://rehype-pretty.pages.dev/) and [Shiki](https://shiki.style/), with an optional clipboard copy button.
+Adds syntax highlighting to code blocks, with an optional clipboard copy button. By default code is highlighted the way Obsidian highlights it, with [Opal](https://github.com/quartz-community/opal): Prism's tokens for every language Obsidian knows, coloured with Obsidian's `--code-*` variables, so Obsidian themes colour code as they do in Obsidian. [Shiki](https://shiki.style/) and its themes remain available with `engine: shiki`.
+
+Either way, [rehype-pretty-code](https://rehype-pretty.pages.dev/) adds titles, line numbers, and highlighted lines and words.
 
 ## Installation
 
@@ -17,10 +19,7 @@ plugins:
   - source: "@quartz-community/syntax-highlighting"
     enabled: true
     options:
-      theme:
-        light: github-light
-        dark: github-dark
-      keepBackground: false
+      engine: opal
     order: 20
 ```
 
@@ -30,6 +29,7 @@ For advanced use cases, you can override in TypeScript:
 import * as ExternalPlugin from "./.quartz/plugins";
 
 ExternalPlugin.SyntaxHighlighting({
+  engine: "shiki",
   theme: { light: "github-light", dark: "github-dark" },
   keepBackground: false,
 });
@@ -37,12 +37,17 @@ ExternalPlugin.SyntaxHighlighting({
 
 ## Configuration
 
-| Option                | Type                                    | Default                                          | Description                                                                                                                            |
-| --------------------- | --------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `theme`               | `{ light: CodeTheme, dark: CodeTheme }` | `{ light: "github-light", dark: "github-dark" }` | The Shiki themes to use in light and dark mode.                                                                                        |
-| `keepBackground`      | `boolean`                               | `false`                                          | Whether to keep the background color of the code block.                                                                                |
-| `clipboard`           | `boolean`                               | `true`                                           | Whether to add a clipboard copy button to code blocks.                                                                                 |
-| `tokenClassification` | `boolean`                               | `true`                                           | Adds `data-token-type` attributes (keyword, string, comment, etc.) to token spans. Enables theme-aware code styling via CSS selectors. |
+| Option                | Type                                    | Default                                          | Description                                                                                                                                                                       |
+| --------------------- | --------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `engine`              | `"opal" \| "shiki"`                     | `"opal"`                                         | `opal`: Obsidian's tokens (Prism's, for every language Obsidian highlights) and colours. `shiki`: Shiki with `theme` and `keepBackground`.                                        |
+| `theme`               | `{ light: CodeTheme, dark: CodeTheme }` | `{ light: "github-light", dark: "github-dark" }` | Shiki only: the themes to use in light and dark mode.                                                                                                                             |
+| `keepBackground`      | `boolean`                               | `false`                                          | Shiki only: whether to keep the background color of the code block.                                                                                                               |
+| `clipboard`           | `boolean`                               | `true`                                           | Whether to add a clipboard copy button to code blocks.                                                                                                                            |
+| `tokenClassification` | `boolean`                               | `true`                                           | Adds `data-token-type` attributes (keyword, string, comment, etc.) to token spans, named after Obsidian's `--code-*` colours. Enables theme-aware code styling via CSS selectors. |
+
+### Colours with Opal
+
+Tokens get Prism's classes (`<span class="token keyword">`), as in Obsidian, and Obsidian's colours: the stylesheet colours them with the `--code-*` variables (`--code-keyword`, `--code-string`, …), which default to Obsidian's own light and dark colours. Set those variables to change the colours; an Obsidian theme (`@quartz-themes/core`) sets them as it does in Obsidian. A language Obsidian doesn't highlight stays plain text, as in Obsidian.
 
 ## Documentation
 

@@ -13,6 +13,15 @@ const inlineScriptPlugin: Plugin = {
       return { contents: result.css, loader: "text" };
     });
 
+    // src/opal-styles.ts reads Opal's stylesheet at run time; the bundle gets its text instead
+    parentBuild.onLoad({ filter: /[\\/]src[\\/]opal-styles\.ts$/ }, async (args) => {
+      const fs = await import("fs");
+      const { createRequire } = await import("module");
+      const file = createRequire(args.path).resolve("@quartz-community/opal/styles.css");
+      const css = await fs.promises.readFile(file, "utf8");
+      return { contents: `export default ${JSON.stringify(css)};`, loader: "js" };
+    });
+
     parentBuild.onLoad({ filter: /\.inline\.ts$/ }, async (args) => {
       const esbuild = await import("esbuild");
       const fs = await import("fs");

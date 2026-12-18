@@ -9,12 +9,12 @@ describe("clipboard button stylesheet", () => {
   it("is in Quartz's base layer, so themes can restyle the button", () => {
     const css = SyntaxHighlighting().externalResources!({} as never)?.css ?? [];
     const contents = css.map((c) => ("content" in c ? c.content : ""));
-    expect(contents).toEqual(["@layer quartz-base {\n.clipboard-button{opacity:0}\n}"]);
+    expect(contents).toContain("@layer quartz-base {\n.clipboard-button{opacity:0}\n}");
   });
 
   it("isn't shipped without the button", () => {
-    expect(SyntaxHighlighting({ clipboard: false }).externalResources!({} as never)?.css).toEqual(
-      [],
-    );
+    const css = SyntaxHighlighting({ clipboard: false }).externalResources!({} as never)?.css ?? [];
+    const contents = css.map((c) => ("content" in c ? c.content : ""));
+    expect(contents.some((c) => c.includes("clipboard-button"))).toBe(false);
   });
 });

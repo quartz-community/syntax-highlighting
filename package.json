@@ -1,7 +1,7 @@
 {
   "name": "@quartz-community/syntax-highlighting",
   "version": "1.0.5",
-  "description": "Syntax highlighting transformer plugin for Quartz",
+  "description": "Syntax highlighting transformer plugin for Quartz: Obsidian's tokens and colours (Opal), or Shiki",
   "type": "module",
   "license": "MIT",
   "author": "Quartz Community",
@@ -15,7 +15,9 @@
     "quartz-plugin",
     "syntax-highlighting",
     "rehype",
-    "code"
+    "code",
+    "obsidian",
+    "opal"
   ],
   "files": [
     "dist",
@@ -58,6 +60,7 @@
     }
   },
   "dependencies": {
+    "@quartz-community/opal": "^1.0.0",
     "@quartz-community/types": "^1.0.0"
   },
   "devDependencies": {
@@ -69,6 +72,7 @@
     "@typescript-eslint/parser": "^7.18.0",
     "eslint": "^8.57.0",
     "eslint-config-prettier": "^9.1.0",
+    "hast-util-to-html": "^9.0.7",
     "preact": "^10.28.2",
     "prettier": "^3.6.2",
     "rehype-pretty-code": "^0.14.0",
@@ -92,6 +96,7 @@
     "defaultOrder": 20,
     "defaultEnabled": true,
     "defaultOptions": {
+      "engine": "opal",
       "theme": {
         "light": "github-light",
         "dark": "github-dark"
@@ -101,6 +106,13 @@
       "tokenClassification": true
     },
     "optionSchema": {
+      "engine": {
+        "type": "string",
+        "enum": [
+          "opal",
+          "shiki"
+        ]
+      },
       "theme": {
         "type": "object"
       },
