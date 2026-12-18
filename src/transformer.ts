@@ -2,6 +2,7 @@ import rehypePrettyCode from "rehype-pretty-code";
 import type { Options as CodeOptions, Theme as CodeTheme } from "rehype-pretty-code";
 import type { QuartzTransformerPlugin, JSResource, CSSResource } from "@quartz-community/types";
 import { tokenClassifierTransformer } from "./token-classifier";
+import { rehypeDropMeta, remarkKeepMeta } from "./meta";
 import { OPAL_OPTIONS, OPAL_THEME, opalHighlighter, type OpalOptions } from "./opal";
 import opalStyle from "./opal-styles";
 // @ts-expect-error - inline script import handled by Quartz bundler
@@ -78,8 +79,12 @@ export const SyntaxHighlighting: QuartzTransformerPlugin<Partial<SyntaxHighlight
 
   return {
     name: "SyntaxHighlighting",
+    // titles and highlights don't depend on the plugin order (see src/meta.ts)
+    markdownPlugins() {
+      return [remarkKeepMeta];
+    },
     htmlPlugins() {
-      return [[rehypePrettyCode, rehypeOpts]];
+      return [[rehypePrettyCode, rehypeOpts], rehypeDropMeta];
     },
     externalResources() {
       const js: JSResource[] = [];

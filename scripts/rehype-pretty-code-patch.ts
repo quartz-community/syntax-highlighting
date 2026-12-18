@@ -10,6 +10,14 @@
 //    import is replaced by a function that loads Shiki when called, so a site highlighting with
 //    Opal never runs (or compiles) Shiki's code.
 //
+// 3. hast property names: rehype-pretty-code sets its attributes under their HTML names
+//    (`properties["data-language"]`), where hast uses camelCase (`dataLanguage`). A plugin that
+//    re-parses the page later (rehype-raw, in Obsidian Flavored Markdown) used to normalize them,
+//    so plugins check the camelCase names (bases-page: `dataLanguage`); run after such a plugin,
+//    the HTML names went through and those checks failed. Every "data-…" string in
+//    rehype-pretty-code is such a property name; each becomes its camelCase form (the HTML is
+//    the same).
+//
 // Each replacement must apply exactly once: a rehype-pretty-code whose code no longer matches fails
 // the build instead of silently going slow.
 
@@ -51,6 +59,18 @@ export function patchRehypePrettyCode(source: string): string {
     `const getSingletonHighlighter = (...args) =>
   import("shiki").then((shiki) => shiki.getSingletonHighlighter(...args));`,
   );
+  // 3. "data-line-numbers" → "dataLineNumbers" (all of them, at least one)
+  let renamed = 0;
+  out = out.replace(/"data-([a-z]+(?:-[a-z]+)*)"/g, (_, name: string) => {
+    renamed++;
+    return JSON.stringify(
+      "data" + name.replace(/(?:^|-)([a-z])/g, (_m, c: string) => c.toUpperCase()),
+    );
+  });
+  if (renamed === 0)
+    throw new Error(
+      "rehype-pretty-code patch: no data-* property names found (update scripts/rehype-pretty-code-patch.ts)",
+    );
   return out;
 }
 
