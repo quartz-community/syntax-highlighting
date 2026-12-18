@@ -92,7 +92,9 @@ export default defineConfig({
   clean: true,
   treeshake: true,
   target: "es2022",
-  splitting: false,
+  // Shiki in a chunk of its own, loaded only for engine: shiki (rehype-pretty-code imports it
+  // lazily, see scripts/rehype-pretty-code-patch.ts): the main file is what every thread parses
+  splitting: true,
   noExternal: [/.*/],
   external: SINGLETON_EXTERNALS,
   // tsup checks noExternal before external, so `noExternal: [/.*/]` bundled these too
