@@ -171,12 +171,44 @@ describe("SyntaxHighlighting with Opal (the default)", () => {
 
 describe("SyntaxHighlighting with Shiki", () => {
   it("still highlights with Shiki's themes, without Opal's stylesheet", async () => {
+    // a language that fails to load is reported (see the next test): shown here if it happens
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const out = await render(block("ts", "const a = 1;"), { engine: "shiki" });
+    const warnings = warn.mock.calls.map((c) => c.join(" ")).join("\n");
+    warn.mockRestore();
     expect(out).toContain('data-theme="github-light github-dark"');
-    expect(out).toContain("--shiki-light");
+    expect(out, `uncoloured; warnings: ${warnings || "none"}`).toContain("--shiki-light");
     const css =
       SyntaxHighlighting({ engine: "shiki", clipboard: false }).externalResources!({} as never)
         ?.css ?? [];
     expect(css).toEqual([]);
+  });
+});
+
+describe("code that can't be highlighted", () => {
+  it("is reported once per language with Shiki, with the reason", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const out = await render(block("notalanguage", "a b c"), { engine: "shiki" });
+      await render(block("notalanguage", "d e f"), { engine: "shiki" });
+      expect(out).toContain("a b c");
+      const calls = warn.mock.calls.map((c) => c.join(" "));
+      const ours = calls.filter((c) => c.includes('"notalanguage"'));
+      expect(ours).toHaveLength(1);
+      expect(ours[0]).toContain("[syntax-highlighting]");
+      expect(ours[0]).toContain("without highlighting");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("isn't reported with Opal, which loads no languages", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await render(block("alsonotalanguage", "x"));
+      expect(warn.mock.calls.filter((c) => c.join(" ").includes("alsonotalanguage"))).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
