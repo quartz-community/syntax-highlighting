@@ -1,6 +1,6 @@
 {
   "name": "@quartz-community/syntax-highlighting",
-  "version": "2.1.3",
+  "version": "2.1.4",
   "description": "Syntax highlighting transformer plugin for Quartz: Obsidian's tokens and colours (Opal), or Shiki",
   "type": "module",
   "license": "MIT",
