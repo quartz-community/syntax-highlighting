@@ -154,9 +154,16 @@ export function tokenClassifierTransformer(): ShikiTransformer {
   return {
     name: "token-classifier",
     preprocess(_code, options) {
+      const opts = options as CodeToHastOptions;
       // Inject includeExplanation at runtime so scope data is populated on
       // tokens, even when the calling plugin doesn't expose this option.
-      (options as CodeToHastOptions).includeExplanation = "scopeName";
+      opts.includeExplanation = "scopeName";
+      // With explanations, Shiki tokenizes each line twice (scopes, then colours) and expects the
+      // same tokens from both. tokenizeTimeLimit (500 ms of wall-clock time by default) can stop
+      // the first pass early, the one that also compiles the grammar, on a busy machine (CI): the
+      // passes then disagree and Shiki throws (reading 'startIndex'), and rehype-pretty-code
+      // shows the block as plain text. No limit, unless one was set, keeps the passes in step.
+      opts.tokenizeTimeLimit ??= 0;
     },
     span(_hast, _line, _col, _lineElement, token) {
       const tokenType = classifyToken(token);
