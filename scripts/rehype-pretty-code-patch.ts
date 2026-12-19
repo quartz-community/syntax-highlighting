@@ -22,6 +22,11 @@
 //    collect the languages to load into Shiki. Opal loads none (its highlighter says so with
 //    `loadsNoLanguages`), so that walk is skipped for it; Shiki still gets it.
 //
+// 5. Say why code isn't highlighted: rehype-pretty-code loads each language with
+//    `Promise.allSettled` and, when highlighting a block fails, highlights it as plain text, both
+//    without a word, so a language that failed to load (or a name Shiki doesn't know) silently
+//    gave uncoloured code. Each language that fails is reported once, with the error.
+//
 // Each replacement must apply exactly once: a rehype-pretty-code whose code no longer matches fails
 // the build instead of silently going slow.
 
@@ -41,6 +46,46 @@ function replaceOnce(source: string, find: string, replacement: string): string 
     );
   }
   return source.slice(0, at) + replacement + source.slice(at + find.length);
+}
+
+const LOAD_LANGUAGE = /highlighter\.loadLanguage\(\s*lang\s*\)/;
+const PLAINTEXT_FALLBACK =
+  /\} catch \{\n(\s*)codeTree = hastParser\.parse\(\n\s*highlighter\.codeToHtml\(\n\s*strippedValue,\n\s*getOptions\("plaintext", meta\)/;
+
+/** Code added to rehype-pretty-code by change 5: one warning per language that fails. */
+const LANGUAGE_WARNINGS = `
+const __quartzUnhighlighted = new Set();
+function __quartzWarnUnhighlighted(lang, error) {
+  if (__quartzUnhighlighted.has(lang)) return;
+  __quartzUnhighlighted.add(lang);
+  const reason = error instanceof Error ? error.message : String(error);
+  console.warn(\`[syntax-highlighting] "\${lang}" code is shown without highlighting: \${reason}\`);
+}
+function __quartzLoadLanguage(highlighter, lang) {
+  return Promise.resolve(highlighter.loadLanguage(lang)).catch((error) => {
+    __quartzWarnUnhighlighted(lang, error);
+    throw error;
+  });
+}
+`;
+
+/** Replaces the one match of `pattern`, or fails (see `replaceOnce`). */
+function replaceOnceMatching(
+  source: string,
+  pattern: RegExp,
+  replace: (match: RegExpExecArray) => string,
+): string {
+  const global = new RegExp(pattern.source, "g");
+  const matches = [...source.matchAll(global)];
+  if (matches.length !== 1) {
+    throw new Error(
+      `rehype-pretty-code patch: expected exactly one match of ${pattern} (update scripts/rehype-pretty-code-patch.ts for this version)`,
+    );
+  }
+  const match = pattern.exec(source)!;
+  return (
+    source.slice(0, match.index) + replace(match) + source.slice(match.index + match[0].length)
+  );
 }
 
 export function patchRehypePrettyCode(source: string): string {
@@ -70,6 +115,17 @@ export function patchRehypePrettyCode(source: string): string {
     LANGUAGE_WALK,
     'if (!highlighter) return;\n    if (!highlighter.loadsNoLanguages) visit(tree, "element", (element, _, parent) => {',
   );
+  // 5. a language that fails to load, or a block highlighted as plain text instead, is reported
+  out = replaceOnceMatching(out, LOAD_LANGUAGE, () => "__quartzLoadLanguage(highlighter, lang)");
+  out = replaceOnceMatching(
+    out,
+    PLAINTEXT_FALLBACK,
+    (m) =>
+      `} catch (__quartzError) {\n${m[1]}if (!highlighter.loadsNoLanguages) __quartzWarnUnhighlighted(lang, __quartzError);\n` +
+      m[0].slice("} catch {\n".length),
+  );
+  // (at the end: the helpers run only once the module has loaded)
+  out = `${out}\n${LANGUAGE_WARNINGS}`;
   // 3. "data-line-numbers" → "dataLineNumbers" (all of them, at least one)
   let renamed = 0;
   out = out.replace(/"data-([a-z]+(?:-[a-z]+)*)"/g, (_, name: string) => {
