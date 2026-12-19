@@ -1,3 +1,9 @@
+## 2.1.2
+
+### Patch Changes
+
+- 9b48d42: Code blocks in popover previews get a working copy button (needs Quartz 5.6, which announces previews with a `popover` event).
+
 ## 2.1.1
 
 ### Patch Changes
