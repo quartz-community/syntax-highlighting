@@ -50,6 +50,6 @@ document.addEventListener("nav", () => setupClipboard());
 document.addEventListener("render", () => setupClipboard());
 // A popover preview (Quartz 5.6+) holds code blocks of another page: set up only those.
 document.addEventListener("popover", (event) => {
-  const element = (event as CustomEvent<{ element?: HTMLElement }>).detail?.element;
+  const element = event.detail?.element;
   if (element) setupClipboard(element);
 });
