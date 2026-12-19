@@ -22,6 +22,7 @@ function page(blocks: ({ text: string; clipboard?: string } | null)[]) {
     };
     return {
       buttons,
+      code,
       getElementsByTagName: (tag: string) => (tag === "code" && code ? [code] : []),
       prepend: (el: FakeButton) => buttons.unshift(el),
       querySelector: (selector: string) =>
@@ -56,6 +57,13 @@ function page(blocks: ({ text: string; clipboard?: string } | null)[]) {
       document.dispatchEvent(new CustomEvent("nav"));
     },
     render: () => document.dispatchEvent(new CustomEvent("render")),
+    /** Quartz 5.6+ adds a popover preview holding these blocks and fires `popover` once */
+    popover: (blocks: { text: string }[]) => {
+      const previewPres = blocks.map(makePre);
+      const element = { getElementsByTagName: (tag: string) => (tag === "pre" ? previewPres : []) };
+      document.dispatchEvent(new CustomEvent("popover", { detail: { element } }));
+      return previewPres;
+    },
   };
 }
 
@@ -154,5 +162,38 @@ describe("clipboard script", () => {
     p.addBlock({ text: "new" });
     p.render();
     expect(p.pres.map((pre) => pre.buttons.length)).toEqual([1, 1]);
+  });
+
+  it("adds buttons to the code blocks of a popover preview, and only to those", async () => {
+    const p = page([{ text: "a" }]);
+    runInline(script);
+    p.nav();
+    // a block on the page that no event announced yet: the popover must not scan the page
+    p.addBlock({ text: "page" });
+    const preview = p.popover([{ text: "preview" }, { text: "more" }]);
+    expect(preview.map((pre) => pre.buttons.length)).toEqual([1, 1]);
+    expect(p.pres.map((pre) => pre.buttons.length)).toEqual([1, 0]);
+    preview[0]!.buttons[0]!.dispatchEvent(new Event("click"));
+    await flush();
+    expect(p.copied).toEqual(["preview"]);
+  });
+
+  it("ignores a popover event without an element", () => {
+    const p = page([{ text: "a" }]);
+    runInline(script);
+    expect(() => document.dispatchEvent(new CustomEvent("popover", { detail: {} }))).not.toThrow();
+    expect(p.pres[0]!.buttons).toHaveLength(0);
+  });
+
+  // `innerText` is "" while an element is hidden (`visibility: hidden`), as a popover preview is
+  // when the `popover` event fires: the button must read the code when it's clicked
+  it("copies what the block shows when clicked, not when it was set up", async () => {
+    const p = page([]);
+    runInline(script);
+    const [pre] = p.popover([{ text: "" }]);
+    pre!.code!.innerText = 'console.log("shown")';
+    pre!.buttons[0]!.dispatchEvent(new Event("click"));
+    await flush();
+    expect(p.copied).toEqual(['console.log("shown")']);
   });
 });
