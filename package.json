@@ -60,7 +60,7 @@
     }
   },
   "dependencies": {
-    "@quartz-community/opal": "^1.0.0",
+    "@quartz-community/opal": "^1.1.0",
     "@quartz-community/types": "^1.8.0"
   },
   "devDependencies": {
@@ -103,7 +103,8 @@
       },
       "keepBackground": false,
       "clipboard": true,
-      "tokenClassification": true
+      "tokenClassification": true,
+      "tokens": "rich"
     },
     "optionSchema": {
       "engine": {
@@ -124,6 +125,13 @@
       },
       "tokenClassification": {
         "type": "boolean"
+      },
+      "tokens": {
+        "type": "string",
+        "enum": [
+          "rich",
+          "obsidian"
+        ]
       }
     },
     "capabilities": {
