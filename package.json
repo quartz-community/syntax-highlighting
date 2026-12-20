@@ -103,7 +103,8 @@
       },
       "keepBackground": false,
       "clipboard": true,
-      "tokenClassification": true
+      "tokenClassification": true,
+      "tokens": "rich"
     },
     "optionSchema": {
       "engine": {
@@ -124,6 +125,13 @@
       },
       "tokenClassification": {
         "type": "boolean"
+      },
+      "tokens": {
+        "type": "string",
+        "enum": [
+          "rich",
+          "obsidian"
+        ]
       }
     },
     "capabilities": {

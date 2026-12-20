@@ -160,6 +160,20 @@ describe("SyntaxHighlighting with Opal (the default)", () => {
     expect(out).not.toContain("data-token-type");
   });
 
+  it("adds Opal's rich tokens by default (TypeScript types, keys, parameters)", async () => {
+    const out = await render(block("ts", "interface A {\n  head: Foo\n}\nfunction f(x: Bar) {}"));
+    expect(out).toContain('<span class="token property" data-token-type="property">head</span>');
+    expect(out).toContain('<span class="token class-name" data-token-type="function">Foo</span>');
+    expect(out).toContain('<span class="token parameter" data-token-type="property">x</span>');
+  });
+
+  it("gives exactly Obsidian's tokens with tokens: obsidian", async () => {
+    const out = await render(block("ts", "interface A {\n  head: Foo\n}"), { tokens: "obsidian" });
+    expect(out).not.toContain(">head</span>");
+    expect(out).not.toContain(">Foo</span>");
+    expect(out).toContain('<span class="token keyword" data-token-type="keyword">interface</span>');
+  });
+
   it("ships Opal's colours in Quartz's base layer", () => {
     const css = SyntaxHighlighting({ clipboard: false }).externalResources!({} as never)?.css ?? [];
     expect(css).toHaveLength(1);

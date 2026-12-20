@@ -26,6 +26,12 @@ export interface SyntaxHighlightingOptions {
   keepBackground?: boolean;
   clipboard?: boolean;
   tokenClassification?: boolean;
+  /**
+   * Opal only. `"rich"`: Obsidian's tokens, plus Opal's for what Obsidian leaves plain in
+   * TypeScript, TSX and JavaScript (types, property keys, parameters, property access), in the
+   * classes Obsidian themes already colour. `"obsidian"`: exactly Obsidian's reading view.
+   */
+  tokens?: "rich" | "obsidian";
 }
 
 const defaultOptions: SyntaxHighlightingOptions = {
@@ -37,13 +43,14 @@ const defaultOptions: SyntaxHighlightingOptions = {
   keepBackground: false,
   clipboard: true,
   tokenClassification: true,
+  tokens: "rich",
 };
 
 export const SyntaxHighlighting: QuartzTransformerPlugin<Partial<SyntaxHighlightingOptions>> = (
   userOpts,
 ) => {
   const opts = { ...defaultOptions, ...userOpts };
-  const { clipboard, tokenClassification, engine, ...codeOpts } = opts;
+  const { clipboard, tokenClassification, engine, tokens, ...codeOpts } = opts;
   const opal = engine !== "shiki";
 
   let rehypeOpts: CodeOptions;
@@ -53,7 +60,11 @@ export const SyntaxHighlighting: QuartzTransformerPlugin<Partial<SyntaxHighlight
     // apply; Opal's stylesheet colours the tokens.
     // Opal's own options travel with each call (see OpalOptions). rehype-pretty-code's other
     // options (defaultLang, grid, …) apply as with Shiki; theme and keepBackground are Shiki's.
-    const options: OpalOptions = { name: OPAL_OPTIONS, tokenTypes: tokenClassification ?? true };
+    const options: OpalOptions = {
+      name: OPAL_OPTIONS,
+      tokenTypes: tokenClassification ?? true,
+      tokens: tokens ?? "rich",
+    };
     const {
       theme: _theme,
       keepBackground: _keepBackground,

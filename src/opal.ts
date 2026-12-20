@@ -14,6 +14,8 @@ export interface OpalOptions {
   name: typeof OPAL_OPTIONS;
   /** Add `data-token-type` (the `--code-*` colour Obsidian gives the token) to each token. */
   tokenTypes: boolean;
+  /** `"rich"`: Opal's refinements on top of Obsidian's tokens; `"obsidian"`: Obsidian's exactly. */
+  tokens: "rich" | "obsidian";
 }
 export const OPAL_OPTIONS = "opal-options";
 
@@ -184,7 +186,7 @@ export function opalHighlighter() {
       );
       const tokenTypes = options?.tokenTypes ?? true;
       const language = lang.toLowerCase();
-      const tokenize = tokenizerFor(language);
+      const tokenize = tokenizerFor(language, { tokens: options?.tokens ?? "rich" });
       const children: ElementContent[] = tokenize
         ? toHast(tokenize(code), language, { tokenTypes })
         : [{ type: "text", value: code }];
