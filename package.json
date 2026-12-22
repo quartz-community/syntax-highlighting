@@ -1,6 +1,6 @@
 {
   "name": "@quartz-community/syntax-highlighting",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "description": "Syntax highlighting transformer plugin for Quartz: TextMate grammars and Shiki themes with Fire Opal, in Obsidian themes' code colours where set",
   "type": "module",
   "license": "MIT",
