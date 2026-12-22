@@ -127,6 +127,13 @@ const RULES: Array<[selector: string, type: TokenType]> = [
   ["entity.name.tag", "tag"],
   ["source.css entity.name.tag", "string"],
   ["entity.other.attribute-name", "string"],
+  // an attribute's value, as Obsidian colours Prism's `attr-value` (`--code-function`); its quotes
+  // are punctuation, as in Prism
+  ["meta.tag string", "function"],
+  ["meta.tag string punctuation.definition.string", "punctuation"],
+  // SVG and MathML elements are `meta.element` in HTML's grammar
+  ["meta.attribute string", "function"],
+  ["meta.attribute string punctuation.definition.string", "punctuation"],
   ["entity.name.section", "important"],
   ["markup.heading", "important"],
   ["markup.bold", "important"],

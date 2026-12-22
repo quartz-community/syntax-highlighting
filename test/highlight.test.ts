@@ -357,6 +357,16 @@ describe("token types", () => {
     ["text.html.basic meta.tag entity.name.tag.html", "tag"],
     ["text.html.basic meta.tag entity.other.attribute-name.html", "string"],
     ["source.css meta.selector.css entity.name.tag.css", "string"],
+    // attribute values: Obsidian colours Prism's attr-value as a function
+    [
+      "text.html.basic meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html",
+      "function",
+    ],
+    [
+      "text.html.basic meta.tag.inline.a.start.html meta.attribute.href.html string.quoted.double.html punctuation.definition.string.begin.html",
+      "punctuation",
+    ],
+    ["source.tsx meta.tag.tsx meta.tag.attributes.tsx string.quoted.double.tsx", "function"],
     ["text.html.markdown markup.heading.markdown entity.name.section.markdown", "important"],
     ["source.ts meta.brace.round.ts", "punctuation"],
     ["source.ts meta.brace.square.ts", "punctuation"],
@@ -407,6 +417,15 @@ describe("token types", () => {
   ];
   it.each(cases)("%s → %s", (scopes, type) => {
     expect(tokenTypeOf(scopes)).toBe(type);
+  });
+
+  it("colours HTML attribute values as Obsidian does (value function, quotes punctuation)", async () => {
+    await loadLanguages(["html"]);
+    const tokens = scopeTokenizerFor("html")!('<a href="x.html" class=big>t</a>');
+    const typeOf = (text: string) => tokenTypeOf(tokens.find((t) => t.content === text)!.scopes);
+    expect(typeOf("href")).toBe("string");
+    expect(typeOf("x.html")).toBe("function");
+    expect(typeOf("big")).toBe("function");
   });
 
   it("gives a regular expression one type, delimiters, quantifiers and flags too", async () => {
