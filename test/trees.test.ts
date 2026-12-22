@@ -129,7 +129,8 @@ describe("Fire Opal's trees reach rehype-pretty-code without HTML", () => {
       }
     }
     expect(n).toBe(CODE.length * META.length);
-  });
+    // every block twice, through both paths: seconds on a busy machine (the workspace CI)
+  }, 60_000);
 
   it("gives the same inline code as through HTML", async () => {
     for (const value of [

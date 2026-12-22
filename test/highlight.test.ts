@@ -223,7 +223,7 @@ describe("SyntaxHighlighting", () => {
       langs: ["ts"],
     });
     const expected = shiki
-      .codeToTokens(code, { lang: "ts", theme: "italic-comments" })
+      .codeToTokens(code, { lang: "ts", theme: "italic-comments", tokenizeTimeLimit: 0 })
       .tokens.map((line) =>
         line
           .flatMap((t) => [...t.content].filter((c) => c.trim()).map(() => t.color))
@@ -272,7 +272,9 @@ describe("SyntaxHighlighting", () => {
       ]
         .map(([, t]) => t)
         .filter(Boolean);
-    const expected = pieces(shiki.codeToHtml(code, { lang: "ts", theme: "underlined" }));
+    const expected = pieces(
+      shiki.codeToHtml(code, { lang: "ts", theme: "underlined", tokenizeTimeLimit: 0 }),
+    );
     // the indent a plain span of its own
     expect(expected).toEqual(["  ", "return", " 1"]);
     const out = await render(block("ts", code), { theme });
@@ -508,6 +510,7 @@ describe("colours", () => {
         lang,
         themes: { light: "github-light", dark: "github-dark" },
         defaultColor: false,
+        tokenizeTimeLimit: 0,
       }).tokens) {
         for (const t of line)
           for (const c of t.content)
