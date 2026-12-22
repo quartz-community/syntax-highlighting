@@ -1,41 +1,44 @@
+import { isMainThread } from "node:worker_threads";
 import rehypePrettyCode from "rehype-pretty-code";
-import type { Options as CodeOptions, Theme as CodeTheme } from "rehype-pretty-code";
+import type { Options as CodeOptions } from "rehype-pretty-code";
+import type { Root } from "hast";
 import type { QuartzTransformerPlugin, JSResource, CSSResource } from "@quartz-community/types";
-import { tokenClassifierTransformer } from "./token-classifier";
+import { fireOpalHighlighter, HIGHLIGHT_OPTIONS, type HighlightOptions } from "./highlighter";
 import { rehypeDropMeta, remarkKeepMeta } from "./meta";
-import { OPAL_OPTIONS, OPAL_THEME, opalHighlighter, type OpalOptions } from "./opal";
-import opalStyle from "./opal-styles";
+import { loadEmbeddedLanguages } from "./embedded";
+import type { TextmateTheme } from "fire-opal";
+import type { ThemeOption } from "./themes";
+import { tokenTypeStyles } from "./token-types";
 // @ts-expect-error - inline script import handled by Quartz bundler
 import clipboardScript from "./scripts/clipboard.inline";
 import clipboardStyle from "./styles/clipboard.scss";
 
-interface Theme extends Record<string, CodeTheme> {
-  light: CodeTheme;
-  dark: CodeTheme;
+/** Themes by mode: `light` and `dark` switch with Quartz's colour mode. */
+export interface Themes extends Record<string, ThemeOption> {
+  light: ThemeOption;
+  dark: ThemeOption;
 }
 
 export interface SyntaxHighlightingOptions {
   /**
-   * `"opal"`: Obsidian's tokens and colours (`@quartz-community/opal`: Prism's tokens, coloured
-   * with Obsidian's `--code-*` variables, so Obsidian themes apply). `"shiki"`: Shiki, with
-   * `theme` and `keepBackground`.
+   * The themes for light and dark mode: Shiki's theme names (`github-light`, `nord`, …) or VS Code
+   * / Shiki theme JSON. One theme (not by mode) is used in both modes, as `{ light: t, dark: t }`
+   * (so an Obsidian theme's code colours apply to it too).
    */
-  engine?: "opal" | "shiki";
-  /** Shiki only: the themes for light and dark mode. */
-  theme?: Theme;
+  theme?: Themes | ThemeOption;
+  /** Keep the theme's background colour on code blocks. */
   keepBackground?: boolean;
+  /** A button that copies a code block. */
   clipboard?: boolean;
-  tokenClassification?: boolean;
   /**
-   * Opal only. `"rich"`: Obsidian's tokens, plus Opal's for what Obsidian leaves plain in
-   * TypeScript, TSX and JavaScript (types, property keys, parameters, property access), in the
-   * classes Obsidian themes already colour. `"obsidian"`: exactly Obsidian's reading view.
+   * Adds `data-token-type` (keyword, string, comment, …, named after Obsidian's `--code-*`
+   * colours) to each token, coloured with those variables when they are set (Quartz Themes) and
+   * with the theme's colours otherwise.
    */
-  tokens?: "rich" | "obsidian";
+  tokenClassification?: boolean;
 }
 
 const defaultOptions: SyntaxHighlightingOptions = {
-  engine: "opal",
   theme: {
     light: "github-light",
     dark: "github-dark",
@@ -43,50 +46,95 @@ const defaultOptions: SyntaxHighlightingOptions = {
   keepBackground: false,
   clipboard: true,
   tokenClassification: true,
-  tokens: "rich",
 };
+
+/** Options earlier versions had, ignored (with a warning) so an old config still builds. */
+const REMOVED = ["engine", "tokens"] as const;
+/** What was warned about already, once per build (each of Quartz's worker threads makes the plugin). */
+const warned = new Set<string>();
+
+function warnOnce(key: string, message: string): void {
+  if (warned.has(key) || !isMainThread) return;
+  warned.add(key);
+  console.warn(`[syntax-highlighting] ${message}`);
+}
+
+/**
+ * The themes by mode, as rehype-pretty-code takes them. One theme is the same theme in both modes,
+ * so it is written as a pair is (`--shiki-light` / `--shiki-dark` per token, `data-theme` with a
+ * space): Quartz's and Obsidian themes' code colours apply to it as to a pair. A theme's JSON
+ * without a `name` gets one: rehype-pretty-code names themes in `data-theme`.
+ */
+function byMode(theme: Themes | ThemeOption): Themes {
+  if (typeof theme === "string") return { light: theme, dark: theme };
+  if (theme.settings || theme.tokenColors) {
+    const one = json(theme as TextmateTheme, "custom");
+    return { light: one, dark: one };
+  }
+  const themes = { ...(theme as Themes) };
+  for (const [key, t] of Object.entries(themes))
+    if (typeof t !== "string") themes[key] = json(t, `custom-${key}`);
+  return themes;
+}
+
+/**
+ * A theme's JSON as rehype-pretty-code takes it: with a `name`, and with `tokenColors` (by which it
+ * tells one theme from themes by mode) also for a Shiki theme that has only `settings`.
+ */
+function json(theme: TextmateTheme, name: string): TextmateTheme {
+  if (theme.name && theme.tokenColors) return theme;
+  return { ...theme, name: theme.name ?? name, tokenColors: theme.tokenColors ?? theme.settings };
+}
+
+/**
+ * rehype-pretty-code, after loading the languages of code embedded in Markdown blocks (see
+ * src/embedded.ts): rehype-pretty-code loads only the blocks' own languages.
+ */
+function rehypeHighlight(options: CodeOptions) {
+  // (rehype-pretty-code's transformer is async and takes only the tree)
+  const highlight = rehypePrettyCode(options) as unknown as (tree: Root) => Promise<void>;
+  return async (tree: Root) => {
+    await loadEmbeddedLanguages(tree);
+    return highlight(tree);
+  };
+}
 
 export const SyntaxHighlighting: QuartzTransformerPlugin<Partial<SyntaxHighlightingOptions>> = (
   userOpts,
 ) => {
-  const opts = { ...defaultOptions, ...userOpts };
-  const { clipboard, tokenClassification, engine, tokens, ...codeOpts } = opts;
-  const opal = engine !== "shiki";
-
-  let rehypeOpts: CodeOptions;
-  if (opal) {
-    // rehype-pretty-code builds the figure, titles, line numbers and highlights; Opal highlights.
-    // One theme name (no space), so Quartz's Shiki colour rules (`code[data-theme*=" "]`) don't
-    // apply; Opal's stylesheet colours the tokens.
-    // Opal's own options travel with each call (see OpalOptions). rehype-pretty-code's other
-    // options (defaultLang, grid, …) apply as with Shiki; theme and keepBackground are Shiki's.
-    const options: OpalOptions = {
-      name: OPAL_OPTIONS,
-      tokenTypes: tokenClassification ?? true,
-      tokens: tokens ?? "rich",
-    };
-    const {
-      theme: _theme,
-      keepBackground: _keepBackground,
-      ...prettyOpts
-    } = codeOpts as CodeOptions;
-    rehypeOpts = {
-      ...prettyOpts,
-      theme: OPAL_THEME as unknown as CodeOptions["theme"],
-      keepBackground: false,
-      getHighlighter: (() =>
-        Promise.resolve(opalHighlighter())) as unknown as CodeOptions["getHighlighter"],
-      transformers: [
-        ...(prettyOpts.transformers ?? []),
-        options as unknown as NonNullable<CodeOptions["transformers"]>[number],
-      ],
-    };
-  } else {
-    rehypeOpts = { ...(codeOpts as CodeOptions) };
-    if (tokenClassification) {
-      rehypeOpts.transformers = [...(rehypeOpts.transformers ?? []), tokenClassifierTransformer()];
-    }
+  const opts: Record<string, unknown> & SyntaxHighlightingOptions = {
+    ...defaultOptions,
+    ...userOpts,
+  };
+  for (const option of REMOVED) {
+    if (!(option in opts)) continue;
+    warnOnce(
+      option,
+      `the "${option}" option was removed in 3.0 (code is highlighted with Fire Opal, in the colours of \`theme\`); remove it from the plugin's options`,
+    );
+    delete opts[option];
   }
+  const { clipboard, tokenClassification, theme, ...prettyOpts } = opts;
+  const tokenTypes = tokenClassification ?? true;
+  // rehype-pretty-code hands its `transformers` (Shiki transformers) to the highlighter, and Fire
+  // Opal's runs none of them
+  const { transformers, ...otherOpts } = prettyOpts as CodeOptions;
+  if (transformers?.length)
+    warnOnce(
+      "transformers",
+      "the `transformers` option (Shiki transformers) is ignored since 3.0: code is highlighted with Fire Opal, which doesn't run them; remove it from the plugin's options",
+    );
+
+  // rehype-pretty-code builds the figure, titles, captions, line numbers and highlights; Fire Opal
+  // highlights. Its options travel with each call (see HighlightOptions); rehype-pretty-code's
+  // other options (defaultLang, grid, …) apply as they are.
+  const options: HighlightOptions = { name: HIGHLIGHT_OPTIONS, tokenTypes };
+  const rehypeOpts: CodeOptions = {
+    ...otherOpts,
+    theme: byMode(theme ?? defaultOptions.theme!) as CodeOptions["theme"],
+    getHighlighter: fireOpalHighlighter as unknown as CodeOptions["getHighlighter"],
+    transformers: [options as unknown as NonNullable<CodeOptions["transformers"]>[number]],
+  };
 
   return {
     name: "SyntaxHighlighting",
@@ -95,15 +143,16 @@ export const SyntaxHighlighting: QuartzTransformerPlugin<Partial<SyntaxHighlight
       return [remarkKeepMeta];
     },
     htmlPlugins() {
-      return [[rehypePrettyCode, rehypeOpts], rehypeDropMeta];
+      return [[rehypeHighlight, rehypeOpts], rehypeDropMeta];
     },
     externalResources() {
       const js: JSResource[] = [];
       const css: CSSResource[] = [];
 
-      if (opal) {
-        // Obsidian's token colours (`--code-*`), in Quartz's base layer so themes' rules win
-        css.push({ content: `@layer quartz-base {\n${opalStyle}\n}`, inline: true });
+      if (tokenTypes) {
+        // Obsidian's --code-* colours where they are set, the theme's otherwise; in Quartz's base
+        // layer, so themes' rules win
+        css.push({ content: `@layer quartz-base {\n${tokenTypeStyles()}\n}`, inline: true });
       }
 
       if (clipboard) {

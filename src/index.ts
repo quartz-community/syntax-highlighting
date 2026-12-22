@@ -1,4 +1,5 @@
 export { SyntaxHighlighting } from "./transformer";
-export type { SyntaxHighlightingOptions } from "./transformer";
-export { tokenClassifierTransformer } from "./token-classifier";
+export type { SyntaxHighlightingOptions, Themes } from "./transformer";
+export type { ThemeOption } from "./themes";
+export { TOKEN_TYPES, tokenTypeOf, type TokenType } from "./token-types";
 export type { QuartzTransformerPlugin } from "@quartz-community/types";

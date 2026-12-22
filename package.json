@@ -1,7 +1,7 @@
 {
   "name": "@quartz-community/syntax-highlighting",
   "version": "2.2.0",
-  "description": "Syntax highlighting transformer plugin for Quartz: Obsidian's tokens and colours (Opal), or Shiki",
+  "description": "Syntax highlighting transformer plugin for Quartz: TextMate grammars and Shiki themes with Fire Opal, in Obsidian themes' code colours where set",
   "type": "module",
   "license": "MIT",
   "author": "Quartz Community",
@@ -17,7 +17,8 @@
     "rehype",
     "code",
     "obsidian",
-    "opal"
+    "fire-opal",
+    "shiki"
   ],
   "files": [
     "dist",
@@ -48,19 +49,15 @@
     "version-packages": "changeset version && npm install --package-lock-only --ignore-scripts --no-audit --no-fund"
   },
   "peerDependencies": {
-    "preact": "^10.0.0",
-    "shiki": "^1.0.0 || ^2.0.0 || ^3.0.0 || ^4.0.0"
+    "preact": "^10.0.0"
   },
   "peerDependenciesMeta": {
     "preact": {
       "optional": false
-    },
-    "shiki": {
-      "optional": false
     }
   },
   "dependencies": {
-    "@quartz-community/opal": "^1.1.0",
+    "fire-opal": "^2.0.0",
     "@quartz-community/types": "^1.8.0"
   },
   "devDependencies": {
@@ -75,7 +72,7 @@
     "hast-util-to-html": "^9.0.7",
     "preact": "^10.28.2",
     "prettier": "^3.6.2",
-    "rehype-pretty-code": "^0.14.0",
+    "rehype-pretty-code": "^0.14.6",
     "sass": "^1.97.3",
     "shiki": "^4.0.0",
     "tsup": "^8.5.0",
@@ -96,26 +93,20 @@
     "defaultOrder": 60,
     "defaultEnabled": true,
     "defaultOptions": {
-      "engine": "opal",
       "theme": {
         "light": "github-light",
         "dark": "github-dark"
       },
       "keepBackground": false,
       "clipboard": true,
-      "tokenClassification": true,
-      "tokens": "rich"
+      "tokenClassification": true
     },
     "optionSchema": {
-      "engine": {
-        "type": "string",
-        "enum": [
-          "opal",
-          "shiki"
-        ]
-      },
       "theme": {
-        "type": "object"
+        "type": [
+          "object",
+          "string"
+        ]
       },
       "keepBackground": {
         "type": "boolean"
@@ -125,13 +116,6 @@
       },
       "tokenClassification": {
         "type": "boolean"
-      },
-      "tokens": {
-        "type": "string",
-        "enum": [
-          "rich",
-          "obsidian"
-        ]
       }
     },
     "capabilities": {
