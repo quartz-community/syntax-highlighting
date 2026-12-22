@@ -443,7 +443,8 @@ describe("token types", () => {
 });
 
 describe("embedded blocks", () => {
-  it("finds fenced blocks and their languages, as the Markdown grammar reads info strings", () => {
+  it("finds fenced blocks and the languages the Markdown grammar embeds for them", async () => {
+    await loadLanguages(["markdown", "asciidoc"]);
     const md = [
       "```python title=x",
       "a",
@@ -459,17 +460,27 @@ describe("embedded blocks", () => {
       "x",
       "```",
       "````",
+      // Markdown's names, not Fire Opal's: `rpy` is Python there, `pl` Perl
+      "```rpy",
+      "y",
+      "```",
+      "```pl",
+      "z",
+      "```",
     ].join("\n");
+    // `{.rust}` is a fence the grammar doesn't highlight; `md` embeds Markdown, fences and all
     expect(embeddedBlocks(md, "markdown")).toEqual([
-      { lang: "python", code: "a" },
-      { lang: "rust", code: "```not-a-fence" },
-      { lang: "md", code: "```js\nx\n```" },
+      { langs: ["python"], code: "a" },
+      { langs: ["markdown"], code: "```js\nx\n```" },
+      { langs: ["python"], code: "y" },
+      { langs: ["perl"], code: "z" },
     ]);
   });
 
-  it("finds AsciiDoc's source blocks", () => {
+  it("finds AsciiDoc's source blocks", async () => {
+    await loadLanguages(["asciidoc"]);
     const adoc = "[source,python]\n----\nx = 1\n----\n[source, ruby]\n----\n----";
-    expect(embeddedBlocks(adoc, "asciidoc").map((b) => b.lang)).toEqual(["python", "ruby"]);
+    expect(embeddedBlocks(adoc, "asciidoc").map((b) => b.langs)).toEqual([["python"], ["ruby"]]);
   });
 });
 

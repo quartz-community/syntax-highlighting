@@ -1,4 +1,4 @@
-import { loadLanguages } from "fire-opal";
+import { fenceLanguages, loadLanguages } from "fire-opal";
 import type { Element, Root, RootContent } from "hast";
 
 /**
@@ -16,16 +16,16 @@ const OPEN = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\n]*)$/;
 const ASCIIDOC_SOURCE = /^\[source,[ \t]*([^\],\s]+)/;
 
 interface Block {
-  lang: string;
+  /** Languages to load: a code block's own, or those its host's grammar embeds for a fence. */
+  langs: string[];
   code: string;
 }
 
-/** A fence's language, as the Markdown grammar reads its info string (`python`, `{.python}`). */
-function fenceLanguage(info: string): string | undefined {
-  return /^\{?\.?([^\s:,{}?`]+)/.exec(info.trim())?.[1];
-}
-
-/** The fenced blocks (and AsciiDoc source blocks) in a block of `id`'s code. */
+/**
+ * The fenced blocks (and AsciiDoc source blocks) in a block of `id`'s code (a loaded host), with
+ * the languages `id`'s own grammar embeds for each fence's info string (Fire Opal's
+ * `fenceLanguages`: Markdown's `rpy` is Python, its `pl` Perl).
+ */
 export function embeddedBlocks(code: string, id: string): Block[] {
   const lines = code.split(/\r\n?|\n/);
   const out: Block[] = [];
@@ -33,7 +33,7 @@ export function embeddedBlocks(code: string, id: string): Block[] {
     const line = lines[i]!;
     if (id === "asciidoc") {
       const source = ASCIIDOC_SOURCE.exec(line);
-      if (source) out.push({ lang: source[1]!, code: "" });
+      if (source) out.push({ langs: fenceLanguages(id, source[1]!), code: "" });
     }
     const open = OPEN.exec(line);
     if (!open) continue;
@@ -43,8 +43,8 @@ export function embeddedBlocks(code: string, id: string): Block[] {
     const close = new RegExp(`^ {0,3}${fence![0] === "`" ? "`" : "~"}{${fence!.length},}[ \\t]*$`);
     let end = i + 1;
     while (end < lines.length && !close.test(lines[end]!)) end++;
-    const lang = fenceLanguage(info!);
-    if (lang) out.push({ lang, code: lines.slice(i + 1, end).join("\n") });
+    const langs = fenceLanguages(id, info!);
+    if (langs.length > 0) out.push({ langs, code: lines.slice(i + 1, end).join("\n") });
     i = end;
   }
   return out;
@@ -66,7 +66,7 @@ function codeBlocks(tree: Root): Block[] {
           : undefined;
         const text = code?.children[0];
         if (lang && text?.type === "text")
-          out.push({ lang: String(lang).slice("language-".length), code: text.value });
+          out.push({ langs: [String(lang).slice("language-".length)], code: text.value });
         continue;
       }
       walk(child);
@@ -93,11 +93,11 @@ async function load(lang: string): Promise<string | undefined> {
 export async function loadEmbeddedLanguages(tree: Root): Promise<void> {
   let blocks = codeBlocks(tree);
   for (let depth = 0; depth <= DEPTH && blocks.length > 0; depth++) {
-    const ids = await Promise.all(blocks.map((b) => load(b.lang)));
+    const ids = await Promise.all(blocks.map((b) => Promise.all(b.langs.map(load))));
     const next: Block[] = [];
     blocks.forEach((b, i) => {
-      const id = ids[i];
-      if (id !== undefined && FENCED.has(id)) next.push(...embeddedBlocks(b.code, id));
+      for (const id of ids[i]!)
+        if (id !== undefined && FENCED.has(id)) next.push(...embeddedBlocks(b.code, id));
     });
     blocks = next;
   }
