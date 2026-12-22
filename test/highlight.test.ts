@@ -8,6 +8,8 @@ vi.mock("../src/styles/clipboard.scss", () => ({ default: ".clipboard-button{opa
 
 import { SyntaxHighlighting } from "../src/transformer";
 import { tokenTypeOf } from "../src/token-types";
+import { embeddedBlocks } from "../src/embedded";
+import { loadLanguages, scopeTokenizerFor } from "fire-opal";
 
 /** A Markdown code block as remark-rehype makes it: `<pre><code class="language-…">`, meta on data. */
 function block(lang: string, value: string, meta = ""): Root {
@@ -184,19 +186,142 @@ describe("SyntaxHighlighting", () => {
       theme: { light: json, dark: json },
     });
     expect(custom).toContain("--shiki-light:#123456;--shiki-dark:#123456");
-    const one = await render(block("ts", "const a = 1;"), { theme: "nord" });
-    expect(one).toContain('data-theme="nord"');
-    expect(one).toMatch(/<span style="color:#[0-9a-f]{6}" data-token-type="keyword">const/);
   });
 
-  it("ignores the removed engine and tokens options, with a warning", async () => {
+  it("writes one theme as the same theme in both modes, so stylesheets for two themes apply", async () => {
+    const one = await render(block("ts", "const a = 1;"), { theme: "nord" });
+    // `code[data-theme*=" "]` (Quartz's and the token types' rules) matches it
+    expect(one).toContain('data-theme="nord nord"');
+    expect(one).toMatch(
+      /<span style="--shiki-light:(#[0-9a-f]{6});--shiki-dark:\1" data-token-type="keyword">const/,
+    );
+    expect(one).not.toContain("color:");
+    // a theme's JSON too
+    const json = {
+      tokenColors: [{ scope: "storage", settings: { foreground: "#123456" } }],
+      colors: { "editor.foreground": "#000000" },
+    };
+    const custom = await render(block("ts", "const a = 1;"), { theme: json });
+    expect(custom).toContain('data-theme="custom custom"');
+    expect(custom).toContain("--shiki-light:#123456;--shiki-dark:#123456");
+  });
+
+  it("gives one theme Shiki's colours, and its font styles as properties", async () => {
+    const theme = {
+      name: "italic-comments",
+      type: "dark" as const,
+      colors: { "editor.foreground": "#eeeeee", "editor.background": "#111111" },
+      tokenColors: [
+        { scope: "comment", settings: { foreground: "#888888", fontStyle: "italic" } },
+        { scope: "storage", settings: { foreground: "#ff8800", fontStyle: "bold underline" } },
+        { scope: "string", settings: { foreground: "#00ff00" } },
+      ],
+    };
+    const code = 'const a = "x"; // c\nlet b = 2;';
+    const shiki = await createHighlighter({
+      themes: [{ ...theme, settings: theme.tokenColors }],
+      langs: ["ts"],
+    });
+    const expected = shiki
+      .codeToTokens(code, { lang: "ts", theme: "italic-comments" })
+      .tokens.map((line) =>
+        line
+          .flatMap((t) => [...t.content].filter((c) => c.trim()).map(() => t.color))
+          .join(" ")
+          .toLowerCase(),
+      );
+    const out = await render(block("ts", code), { theme });
+    const actual = [
+      ...out.matchAll(/<span data-line="">(.*?)<\/span>(?=\n<span data-line|<\/code>)/gs),
+    ].map(([, line]) =>
+      [
+        ...line!.matchAll(
+          /<span style="--shiki-light:(#\w+);--shiki-dark:\1[^"]*"[^>]*>(.*?)<\/span>/g,
+        ),
+      ]
+        .flatMap(([, colour, text]) => [...decode(text!)].filter((c) => c.trim()).map(() => colour))
+        .join(" "),
+    );
+    expect(actual).toEqual(expected);
+    expect(out).toMatch(/--shiki-dark:#888888;font-style:italic"[^>]*>\s*\/\/ c/);
+    expect(out).toContain("font-weight:bold;text-decoration:underline");
+    expect(out).not.toContain("--shiki-light-font-style");
+  });
+
+  it("keeps whitespace before an underlined token out of it, as Shiki does", async () => {
+    const theme = {
+      name: "underlined",
+      type: "light" as const,
+      colors: { "editor.foreground": "#000000", "editor.background": "#ffffff" },
+      tokenColors: [
+        { scope: "keyword", settings: { foreground: "#ff0000", fontStyle: "underline" } },
+      ],
+    };
+    const code = "function f() {\n  return 1\n}";
+    const shiki = await createHighlighter({
+      themes: [{ ...theme, settings: theme.tokenColors }],
+      langs: ["ts"],
+    });
+    // the tokens' text on the line with `return`
+    const pieces = (html: string) =>
+      [
+        ...html
+          .split("\n")
+          .find((l) => l.includes("return"))!
+          .matchAll(/<span[^>]*>([^<]*)(?=<)/g),
+      ]
+        .map(([, t]) => t)
+        .filter(Boolean);
+    const expected = pieces(shiki.codeToHtml(code, { lang: "ts", theme: "underlined" }));
+    // the indent a plain span of its own
+    expect(expected).toEqual(["  ", "return", " 1"]);
+    const out = await render(block("ts", code), { theme });
+    expect(pieces(out)).toEqual(expected);
+    expect(out).toContain('<span data-line=""><span>  </span><span style=');
+  });
+
+  it("ignores the removed engine and tokens options, with a warning for each", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const out = await render(block("ts", "const a = 1;"), { engine: "shiki", tokens: "rich" });
       expect(out).toContain("--shiki-light:#d73a49");
+      const messages = warn.mock.calls.map(([m]) => String(m));
+      expect(messages.some((m) => m.includes('"engine" option was removed'))).toBe(true);
+      expect(messages.some((m) => m.includes('"tokens" option was removed'))).toBe(true);
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it("warns that Shiki transformers are ignored", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const transformer = { name: "mine", span: vi.fn() };
+      const out = await render(block("ts", "const a = 1;"), { transformers: [transformer] });
+      expect(out).toContain("--shiki-light:#d73a49");
+      expect(transformer.span).not.toHaveBeenCalled();
+      expect(warn.mock.calls.map(([m]) => String(m)).join("\n")).toContain(
+        "the `transformers` option (Shiki transformers) is ignored",
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("highlights fences in a Markdown block whether or not another page loaded their language", async () => {
+    // languages no other test here loads (and that the Markdown grammar embeds): the block alone
+    // must load them
+    const out = await render(
+      block(
+        "md",
+        "# T\n\n```erlang\n-module(m).\n```\n\n````markdown\n~~~ clojure\n(defn f [] 1)\n~~~\n````",
+      ),
+    );
+    const typeOf = (text: string) =>
+      new RegExp(`data-token-type="(\\w+)">\\s*${text}<`).exec(out)?.[1];
+    expect(typeOf("module")).toBe("keyword");
+    // a fence in a fence
+    expect(typeOf("defn")).toBe("keyword");
   });
 
   it("ships the token colours in Quartz's base layer: Obsidian's variable, else the theme's", () => {
@@ -233,7 +358,45 @@ describe("token types", () => {
     ["text.html.basic meta.tag entity.other.attribute-name.html", "string"],
     ["source.css meta.selector.css entity.name.tag.css", "string"],
     ["text.html.markdown markup.heading.markdown entity.name.section.markdown", "important"],
-    ["source.ts meta.brace.round.ts", "normal"],
+    ["source.ts meta.brace.round.ts", "punctuation"],
+    ["source.ts meta.brace.square.ts", "punctuation"],
+    // a decorator's call isn't all function
+    ["source.ts meta.decorator.ts meta.brace.round.ts", "punctuation"],
+    ["source.ts meta.decorator.ts meta.objectliteral.ts meta.object.member.ts", "normal"],
+    // all of a regular expression
+    ["source.ts string.regexp.ts punctuation.definition.string.begin.ts", "regexp"],
+    ["source.ts string.regexp.ts keyword.operator.quantifier.regexp", "regexp"],
+    ["source.ts string.regexp.ts keyword.other.ts", "regexp"],
+    ["source.ts string.regexp.ts constant.other.character-class.set.regexp", "regexp"],
+    // but code embedded in one (Ruby)
+    [
+      "source.ruby string.regexp.interpolated.ruby meta.embedded.line.ruby variable.other.ruby",
+      "normal",
+    ],
+    [
+      "source.json meta.structure.dictionary.json string.json support.type.property-name.json punctuation.support.type.property-name.begin.json",
+      "property",
+    ],
+    [
+      "source.ts meta.class.ts meta.field.declaration.ts meta.definition.property.ts variable.object.property.ts",
+      "property",
+    ],
+    ["source.python meta.member.access.python meta.attribute.python", "property"],
+    [
+      "source.python meta.fstring.python constant.character.format.placeholder.other.python",
+      "punctuation",
+    ],
+    [
+      "source.python string.quoted.single.python constant.character.format.placeholder.other.python",
+      "string",
+    ],
+    ["source.css meta.property-list.css variable.css", "property"],
+    ["source.css meta.property-list.css meta.property-name.css", "property"],
+    ["source.shell meta.expression.assignment.shell variable.other.assignment.shell", "property"],
+    [
+      "source.shell string.quoted.double.shell punctuation.definition.variable.shell variable.other.normal.shell",
+      "property",
+    ],
     ["source.ts punctuation.terminator.statement.ts", "punctuation"],
     [
       "source.ts string.template.ts meta.template.expression.ts variable.other.readwrite.ts",
@@ -244,6 +407,50 @@ describe("token types", () => {
   ];
   it.each(cases)("%s → %s", (scopes, type) => {
     expect(tokenTypeOf(scopes)).toBe(type);
+  });
+
+  it("gives a regular expression one type, delimiters, quantifiers and flags too", async () => {
+    await loadLanguages(["ts"]);
+    const tokens = scopeTokenizerFor("ts")!("const re = /ab+c[d-f]?/gi;");
+    const regex = tokens.filter((t) => t.scopes.includes("string.regexp"));
+    expect(
+      regex
+        .map((t) => t.content)
+        .join("")
+        .trim(),
+    ).toBe("/ab+c[d-f]?/gi");
+    expect(new Set(regex.map((t) => tokenTypeOf(t.scopes)))).toEqual(new Set(["regexp"]));
+  });
+});
+
+describe("embedded blocks", () => {
+  it("finds fenced blocks and their languages, as the Markdown grammar reads info strings", () => {
+    const md = [
+      "```python title=x",
+      "a",
+      "```",
+      "~~~~ {.rust}",
+      "```not-a-fence",
+      "~~~~",
+      "```",
+      "no language",
+      "```",
+      "````md",
+      "```js",
+      "x",
+      "```",
+      "````",
+    ].join("\n");
+    expect(embeddedBlocks(md, "markdown")).toEqual([
+      { lang: "python", code: "a" },
+      { lang: "rust", code: "```not-a-fence" },
+      { lang: "md", code: "```js\nx\n```" },
+    ]);
+  });
+
+  it("finds AsciiDoc's source blocks", () => {
+    const adoc = "[source,python]\n----\nx = 1\n----\n[source, ruby]\n----\n----";
+    expect(embeddedBlocks(adoc, "asciidoc").map((b) => b.lang)).toEqual(["python", "ruby"]);
   });
 });
 

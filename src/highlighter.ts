@@ -58,22 +58,33 @@ function decoration(fontStyle: number): string | undefined {
     .join(" ");
 }
 
+/** A font style as properties (`font-style:italic`, …), as Shiki writes one theme's. */
+function fontProperties(fontStyle: number, parts: string[]): void {
+  for (const [prop, bit, value] of FONT)
+    if (fontStyle > 0 && fontStyle & bit) parts.push(`${prop}:${value}`);
+  const d = decoration(fontStyle);
+  if (d) parts.push(`text-decoration:${d}`);
+}
+
 /**
  * A token's style, as Shiki writes it: one theme's colour as `color` (and its font style), or with
  * several themes each theme's as CSS variables (`--shiki-light`, `--shiki-dark-font-style`, …).
+ * The same theme in every mode (the `theme` option's one theme) has its colour as variables too,
+ * so that the stylesheets for several themes colour it, but its font style as properties: nothing
+ * applies Shiki's font style variables.
  */
 function tokenStyle(themes: Named[], styles: Array<{ color: string; fontStyle: number }>): string {
   const parts: string[] = [];
   if (themes.length === 1 && themes[0]!.key === undefined) {
-    const s = styles[0]!;
-    parts.push(`color:${s.color}`);
-    for (const [prop, bit, value] of FONT)
-      if (s.fontStyle > 0 && s.fontStyle & bit) parts.push(`${prop}:${value}`);
-    const d = decoration(s.fontStyle);
-    if (d) parts.push(`text-decoration:${d}`);
+    parts.push(`color:${styles[0]!.color}`);
+    fontProperties(styles[0]!.fontStyle, parts);
     return parts.join(";");
   }
   themes.forEach((t, i) => parts.push(`--shiki-${t.key}:${styles[i]!.color}`));
+  if (themes.every((t) => t.theme === themes[0]!.theme)) {
+    fontProperties(styles[0]!.fontStyle, parts);
+    return parts.join(";");
+  }
   for (const [prop, bit, value] of FONT)
     if (styles.some((s) => s.fontStyle > 0 && s.fontStyle & bit))
       themes.forEach((t, i) => {
@@ -157,19 +168,19 @@ export function highlight(
     const spans: Element[] = [];
     let carry = "";
     pieces.forEach((p, j) => {
-      // whitespace before a token is part of it (Shiki's mergeWhitespaces)
+      // whitespace before a token is part of it (Shiki's mergeWhitespaceTokens), but for an
+      // underlined or struck-through token: then it is a plain span of its own
       if (!p.decorated && j < pieces.length - 1 && !p.content.trim()) {
         carry += p.content;
         return;
       }
+      if (carry && p.decorated) {
+        spans.push(span({}, carry));
+        carry = "";
+      }
       const properties: Properties = { style: p.style };
       if (p.type) properties.dataTokenType = p.type;
-      spans.push({
-        type: "element",
-        tagName: "span",
-        properties,
-        children: [{ type: "text", value: carry + p.content }],
-      });
+      spans.push(span(properties, carry + p.content));
       carry = "";
     });
     children.push({
@@ -186,6 +197,10 @@ export function highlight(
     properties: preProperties(themes),
     children: [{ type: "element", tagName: "code", properties: {}, children }],
   };
+}
+
+function span(properties: Properties, value: string): Element {
+  return { type: "element", tagName: "span", properties, children: [{ type: "text", value }] };
 }
 
 /**

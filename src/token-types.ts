@@ -52,15 +52,17 @@ const RULES: Array<[selector: string, type: TokenType]> = [
   ["string", "string"],
   ["punctuation.definition.string", "string"],
   ["constant.character.escape", "string"],
+  // (all of a regular expression is `regexp`, its delimiters, quantifiers and flags too: see
+  // `tokenTypeOf`)
   ["string.regexp", "regexp"],
-  ["punctuation.definition.string.begin.regexp", "regexp"],
-  ["punctuation.definition.string.end.regexp", "regexp"],
   // code embedded in a string or another language is code again
   ["meta.embedded", "normal"],
   ["meta.template.expression", "normal"],
   ["source.embedded", "normal"],
   ["punctuation.definition.template-expression", "punctuation"],
   ["punctuation.section.embedded", "punctuation"],
+  // a Python f-string's `{` `}` (in other strings, `{}` and `%s` placeholders are string)
+  ["meta.fstring constant.character.format.placeholder", "punctuation"],
 
   // keywords and operators
   ["keyword", "keyword"],
@@ -97,15 +99,26 @@ const RULES: Array<[selector: string, type: TokenType]> = [
   ["support.class", "function"],
   ["support.type", "function"],
   ["entity.name.function.decorator", "function"],
-  ["meta.decorator", "function"],
   ["meta.attribute.rust", "function"],
 
   // properties, keys and parameters
   ["variable.parameter", "property"],
   ["variable.other.property", "property"],
   ["variable.other.object.property", "property"],
+  // a class field or a type literal's key (TypeScript)
+  ["variable.object.property", "property"],
+  // Python's `self.x`
+  ["meta.attribute.python", "property"],
   ["support.variable.property", "property"],
   ["support.type.property-name", "property"],
+  // a JSON key's quotes
+  ["punctuation.support.type.property-name", "property"],
+  // a CSS property Shiki doesn't know, a custom property (`--x: …`; not `var(--x)`'s, which Prism
+  // leaves plain)
+  ["meta.property-name", "property"],
+  ["variable.css", "property"],
+  // a shell variable, set (`X=1`) or used (`$X`, `"${X}"`): Prism's `variable` and `assign-left`
+  ["source.shell variable.other", "property"],
   ["meta.object-literal.key", "property"],
   ["entity.name.tag.yaml", "property"],
   ["variable.other.member", "property"],
@@ -126,6 +139,9 @@ const RULES: Array<[selector: string, type: TokenType]> = [
 
   // punctuation
   ["punctuation", "punctuation"],
+  // TypeScript's and JavaScript's `(` `)` `[` `]` (not a decorator's: `meta.decorator` isn't a
+  // function)
+  ["meta.brace", "punctuation"],
 ];
 
 /** The rules as a theme whose colours encode the token types (so a theme's matcher applies them). */
@@ -144,16 +160,32 @@ function colourOf(index: number): string {
 }
 
 const COMMENT = /(?:^| )comment[. ]|(?:^| )comment$/;
+/** A regular expression, and code embedded in one (Ruby's `#{…}`) or in a string around it. */
+const REGEXP = /^string\.regexp(?:\.|$)/;
+const EMBEDDED =
+  /^(?:meta\.embedded|meta\.template\.expression|source\.embedded|punctuation\.section\.embedded|punctuation\.definition\.template-expression)(?:\.|$)/;
+
+/** Whether the innermost of a regular expression and embedded code in the stack is the former. */
+function inRegexp(stack: string[]): boolean {
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (EMBEDDED.test(stack[i]!)) return false;
+    if (REGEXP.test(stack[i]!)) return true;
+  }
+  return false;
+}
 const types = new Map<string, TokenType>();
 
 /**
  * The token type of a TextMate scope stack (space-separated, outermost first): the type of its
- * innermost scope that has one; anything inside a comment (JSDoc's tags) is a comment.
+ * innermost scope that has one; anything inside a comment (JSDoc's tags) is a comment, and anything
+ * inside a regular expression (its delimiters, quantifiers and flags, scoped as punctuation,
+ * operators and keywords) is `regexp`, as Prism's `regex` token is one colour.
  */
 export function tokenTypeOf(scopes: string): TokenType {
   let type = types.get(scopes);
   if (type !== undefined) return type;
   if (COMMENT.test(scopes)) type = "comment";
+  else if (scopes.includes("string.regexp") && inRegexp(scopes.split(" "))) type = "regexp";
   else type = TOKEN_TYPES[parseInt(classifier.resolve(scopes).color.slice(1), 16) - 1] ?? "normal";
   types.set(scopes, type);
   return type;

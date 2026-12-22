@@ -60,6 +60,39 @@ const inlineScriptPlugin: Plugin = {
   },
 };
 
+/**
+ * HTML in and out, which the bundle never runs: Fire Opal's highlighter hands rehype-pretty-code
+ * its trees (src/trees.ts), not HTML. `hast-util-to-html` renders a tree only when the registry of
+ * trees is missing, and the patched rehype-pretty-code makes it when it loads, before it can
+ * highlight; `rehype-parse` (parse5) parses only what isn't a registered tree, and the patch checks
+ * that rehype-pretty-code parses nothing but `codeToHtml`'s output, which is always one
+ * (scripts/rehype-pretty-code-patch.ts). Both are stubs that fail loudly, which keeps about 450 KB
+ * (parse5, its entities, hast-util-to-html) out of the bundle. The tests run the real modules, and
+ * compare the tree path with the HTML one (test/trees.test.ts).
+ */
+const UNREACHABLE: Record<string, string> = {
+  "hast-util-to-html": `export function toHtml() {
+  throw new Error("syntax-highlighting: hast-util-to-html isn't bundled (code trees reach rehype-pretty-code without HTML)");
+}`,
+  "rehype-parse": `export default function rehypeParse() {
+  this.parser = () => {
+    throw new Error("syntax-highlighting: rehype-parse isn't bundled (code trees reach rehype-pretty-code without HTML)");
+  };
+}`,
+};
+
+const unreachablePlugin: Plugin = {
+  name: "unreachable-html",
+  setup(build) {
+    const filter = new RegExp(`^(?:${Object.keys(UNREACHABLE).join("|")})$`);
+    build.onResolve({ filter }, (args) => ({ path: args.path, namespace: "unreachable-html" }));
+    build.onLoad({ filter: /.*/, namespace: "unreachable-html" }, (args) => ({
+      contents: UNREACHABLE[args.path],
+      loader: "js",
+    }));
+  },
+};
+
 const SINGLETON_EXTERNALS = [
   "preact",
   "preact/hooks",
@@ -94,5 +127,5 @@ export default defineConfig({
   },
   outDir: "dist",
   platform: "node",
-  esbuildPlugins: [inlineScriptPlugin],
+  esbuildPlugins: [unreachablePlugin, inlineScriptPlugin],
 });

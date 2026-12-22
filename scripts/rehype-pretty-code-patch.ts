@@ -82,7 +82,24 @@ function replaceOnceMatching(
   );
 }
 
+/**
+ * Every `hastParser.parse(…)` in rehype-pretty-code parses `highlighter.codeToHtml(…)`, which
+ * Fire Opal's highlighter answers with a registered tree's key: so the bundle never parses HTML
+ * (tsup.config.ts leaves rehype-parse out). A rehype-pretty-code that parses anything else fails
+ * the build.
+ */
+function checkParsesOnlyCodeToHtml(source: string): void {
+  const all = source.match(/hastParser\.parse\(/g)?.length ?? 0;
+  const ofHighlighter =
+    source.match(/hastParser\.parse\(\s*highlighter\.codeToHtml\(/g)?.length ?? 0;
+  if (all === 0 || all !== ofHighlighter)
+    throw new Error(
+      `rehype-pretty-code patch: ${all - ofHighlighter} of ${all} hastParser.parse calls parse something other than highlighter.codeToHtml (update scripts/rehype-pretty-code-patch.ts and tsup.config.ts for this version)`,
+    );
+}
+
 export function patchRehypePrettyCode(source: string): string {
+  checkParsesOnlyCodeToHtml(source);
   let out = replaceOnce(
     source,
     PARSER,
