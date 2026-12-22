@@ -74,7 +74,7 @@
     "prettier": "^3.6.2",
     "rehype-pretty-code": "^0.14.6",
     "sass": "^1.97.3",
-    "shiki": "^4.0.0",
+    "shiki": "4.7.0",
     "tsup": "^8.5.0",
     "typescript": "^5.9.3",
     "vitest": "^2.1.9"
