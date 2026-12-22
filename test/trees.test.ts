@@ -7,8 +7,8 @@ vi.mock("../src/styles/clipboard.scss", () => ({ default: "" }));
 
 import { SyntaxHighlighting } from "../src/transformer";
 
-// rehype-pretty-code is patched (vitest.config.ts) to take Opal's trees without HTML. These tests
-// render the same input through the trees and through HTML (the registry removed, so Opal writes
+// rehype-pretty-code is patched (vitest.config.ts) to take Fire Opal's trees without HTML. These tests
+// render the same input through the trees and through HTML (the registry removed, so the highlighter writes
 // HTML and rehype-pretty-code parses it, as unpatched) and require the same result.
 const TREES = Symbol.for("quartz.syntax-highlighting.trees");
 const registry = globalThis as Record<symbol, Map<string, Root> | undefined>;
@@ -105,7 +105,7 @@ const META = [
   "{1} showLineNumbers{10}",
 ];
 
-describe("Opal's trees reach rehype-pretty-code without HTML", () => {
+describe("Fire Opal's trees reach rehype-pretty-code without HTML", () => {
   it("takes the tree path (the registry exists and is used)", async () => {
     const trees = registry[TREES];
     expect(trees).toBeInstanceOf(Map);

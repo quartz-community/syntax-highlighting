@@ -2,14 +2,14 @@
 // to the bundle and by vitest.config.ts to the tests, so both run the same code.
 //
 // 1. Trees instead of HTML: rehype-pretty-code takes a highlighter's output as an HTML string and
-//    parses it (`hastParser.parse(highlighter.codeToHtml(…))`). Opal builds that output as a tree
-//    already, so the round trip (rendering it to a string, parsing it back with parse5) was ~40%
-//    of the plugin's time. The parser is wrapped: given a key that Opal's `codeToHtml` registered
-//    (see src/trees.ts), it returns that tree instead of parsing. Any other string parses as before.
-// 2. Shiki on first use: rehype-pretty-code imports Shiki only for its default highlighter. That
-//    import is replaced by a function that loads Shiki when called, so a site highlighting with
-//    Opal never runs (or compiles) Shiki's code.
-//
+//    parses it (`hastParser.parse(highlighter.codeToHtml(…))`). Fire Opal's highlighter builds that
+//    output as a tree already, so the round trip (rendering it to a string, parsing it back with
+//    parse5) would be most of the plugin's time. The parser is wrapped: given a key that
+//    `codeToHtml` registered (see src/trees.ts), it returns that tree instead of parsing. Any other
+//    string parses as before.
+// 2. No Shiki: rehype-pretty-code imports Shiki only for its default highlighter, which the plugin
+//    always replaces (`getHighlighter`). That import becomes a function that throws, so Shiki is
+//    neither bundled nor needed.
 // 3. hast property names: rehype-pretty-code sets its attributes under their HTML names
 //    (`properties["data-language"]`), where hast uses camelCase (`dataLanguage`). A plugin that
 //    re-parses the page later (rehype-raw, in Obsidian Flavored Markdown) used to normalize them,
@@ -17,15 +17,11 @@
 //    the HTML names went through and those checks failed. Every "data-…" string in
 //    rehype-pretty-code is such a property name; each becomes its camelCase form (the HTML is
 //    the same).
-//
-// 4. No language walk for Opal: before highlighting, rehype-pretty-code walks the whole page to
-//    collect the languages to load into Shiki. Opal loads none (its highlighter says so with
-//    `loadsNoLanguages`), so that walk is skipped for it; Shiki still gets it.
-//
-// 5. Say why code isn't highlighted: rehype-pretty-code loads each language with
+// 4. Say why code isn't highlighted: rehype-pretty-code loads each language with
 //    `Promise.allSettled` and, when highlighting a block fails, highlights it as plain text, both
-//    without a word, so a language that failed to load (or a name Shiki doesn't know) silently
-//    gave uncoloured code. Each language that fails is reported once, with the error.
+//    without a word, so a language that failed to load gave uncoloured code silently. Each
+//    language that fails is reported once, with the error. (A language Fire Opal doesn't know is
+//    no failure: it is plain text, as in Obsidian.)
 //
 // Each replacement must apply exactly once: a rehype-pretty-code whose code no longer matches fails
 // the build instead of silently going slow.
@@ -34,8 +30,6 @@
 export const TREES_SYMBOL = "quartz.syntax-highlighting.trees";
 
 const PARSER = "var hastParser = unified().use(rehypeParse, { fragment: true });";
-const LANGUAGE_WALK =
-  'if (!highlighter) return;\n    visit(tree, "element", (element, _, parent) => {';
 const SHIKI_IMPORT = "import { getSingletonHighlighter } from 'shiki';";
 
 function replaceOnce(source: string, find: string, replacement: string): string {
@@ -52,7 +46,7 @@ const LOAD_LANGUAGE = /highlighter\.loadLanguage\(\s*lang\s*\)/;
 const PLAINTEXT_FALLBACK =
   /\} catch \{\n(\s*)codeTree = hastParser\.parse\(\n\s*highlighter\.codeToHtml\(\n\s*strippedValue,\n\s*getOptions\("plaintext", meta\)/;
 
-/** Code added to rehype-pretty-code by change 5: one warning per language that fails. */
+/** Code added to rehype-pretty-code by change 4: one warning per language that fails. */
 const LANGUAGE_WARNINGS = `
 const __quartzUnhighlighted = new Set();
 function __quartzWarnUnhighlighted(lang, error) {
@@ -107,21 +101,17 @@ export function patchRehypePrettyCode(source: string): string {
   out = replaceOnce(
     out,
     SHIKI_IMPORT,
-    `const getSingletonHighlighter = (...args) =>
-  import("shiki").then((shiki) => shiki.getSingletonHighlighter(...args));`,
+    `const getSingletonHighlighter = () => {
+  throw new Error("syntax-highlighting: rehype-pretty-code needs a getHighlighter");
+};`,
   );
-  out = replaceOnce(
-    out,
-    LANGUAGE_WALK,
-    'if (!highlighter) return;\n    if (!highlighter.loadsNoLanguages) visit(tree, "element", (element, _, parent) => {',
-  );
-  // 5. a language that fails to load, or a block highlighted as plain text instead, is reported
+  // 4. a language that fails to load, or a block highlighted as plain text instead, is reported
   out = replaceOnceMatching(out, LOAD_LANGUAGE, () => "__quartzLoadLanguage(highlighter, lang)");
   out = replaceOnceMatching(
     out,
     PLAINTEXT_FALLBACK,
     (m) =>
-      `} catch (__quartzError) {\n${m[1]}if (!highlighter.loadsNoLanguages) __quartzWarnUnhighlighted(lang, __quartzError);\n` +
+      `} catch (__quartzError) {\n${m[1]}__quartzWarnUnhighlighted(lang, __quartzError);\n` +
       m[0].slice("} catch {\n".length),
   );
   // (at the end: the helpers run only once the module has loaded)

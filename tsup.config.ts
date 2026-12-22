@@ -14,8 +14,8 @@ const inlineScriptPlugin: Plugin = {
       return { contents: result.css, loader: "text" };
     });
 
-    // rehype-pretty-code takes Opal's trees without HTML, and loads Shiki only when it highlights
-    // with it (scripts/rehype-pretty-code-patch.ts)
+    // rehype-pretty-code takes Fire Opal's trees without HTML, and never imports Shiki
+    // (scripts/rehype-pretty-code-patch.ts)
     parentBuild.onLoad(
       { filter: /[\\/]rehype-pretty-code[\\/]dist[\\/]index\.js$/ },
       async (args) => {
@@ -29,15 +29,6 @@ const inlineScriptPlugin: Plugin = {
         };
       },
     );
-
-    // src/opal-styles.ts reads Opal's stylesheet at run time; the bundle gets its text instead
-    parentBuild.onLoad({ filter: /[\\/]src[\\/]opal-styles\.ts$/ }, async (args) => {
-      const fs = await import("fs");
-      const { createRequire } = await import("module");
-      const file = createRequire(args.path).resolve("@quartz-community/opal/styles.css");
-      const css = await fs.promises.readFile(file, "utf8");
-      return { contents: `export default ${JSON.stringify(css)};`, loader: "js" };
-    });
 
     parentBuild.onLoad({ filter: /\.inline\.ts$/ }, async (args) => {
       const esbuild = await import("esbuild");
@@ -92,8 +83,8 @@ export default defineConfig({
   clean: true,
   treeshake: true,
   target: "es2022",
-  // Shiki in a chunk of its own, loaded only for engine: shiki (rehype-pretty-code imports it
-  // lazily, see scripts/rehype-pretty-code-patch.ts): the main file is what every thread parses
+  // each Shiki theme (shiki/themes) and Fire Opal grammar in a chunk of its own, loaded when used:
+  // the main file is what every thread parses
   splitting: true,
   noExternal: [/.*/],
   external: SINGLETON_EXTERNALS,
