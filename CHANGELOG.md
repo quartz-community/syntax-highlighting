@@ -1,3 +1,9 @@
+## 3.0.1
+
+### Patch Changes
+
+- 658e659: Fire Opal 2.1.0. Highlighting is unchanged: the rehype plugin writes the same markup as 2.0, and Quartz's themes (from `@shikijs/themes`) are unaffected by its `colorReplacements` fix.
+
 ## 3.0.0
 
 ### Major Changes
