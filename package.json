@@ -57,7 +57,7 @@
     }
   },
   "dependencies": {
-    "fire-opal": "^2.0.0",
+    "fire-opal": "^2.1.0",
     "@quartz-community/types": "^1.8.0"
   },
   "devDependencies": {
